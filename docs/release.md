@@ -10,7 +10,7 @@ one. There is no CI and nothing is uploaded: the script leaves folders and zips 
 ```sh
 scripts/release.sh                     # every system this machine can build (the Mac needs an SDK)
 scripts/release.sh --only linux        # one (or --only windows, --only mac)
-PHANTOMCRASH_TOOLS_SEED=~/Coding/GameDev/mansinmyhouse/build-release/tools scripts/release.sh
+PHANTOMCRASH_TOOLS_SEED=FOLDER scripts/release.sh
                                        # copy the pinned toolchains MIMH already fetched
 scripts/release.sh --mac               # on an Apple Silicon Mac: the Mac build only
 ```

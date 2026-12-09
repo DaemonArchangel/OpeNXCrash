@@ -11,7 +11,7 @@ matching hacks (volatile stand-ins, identical arms, goto runs): write the plain 
 
 ## Style
 
-Follow the C+- style of Mans In My House, Splonks and Teeming (`~/Coding/AGENTS.md`):
+Follow the C+- style of Mans In My House and Teeming:
 
 - One top-level `State` in `src/state.hpp`. `main.cpp` inits and shuts down; the loop (`src/front_end_run.cpp`,
   the viewer's `src/viewer_run.cpp`) runs in plain paragraphs with terse lowercase comments (`// pump input`,

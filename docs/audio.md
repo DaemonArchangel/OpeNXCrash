@@ -309,8 +309,8 @@ fit 108 bytes), config, state and data dirs and its own D-Bus session (`dbus-run
 `support.null-audio-sink` for speakers, recorded off its monitor with `pw-record --target <sink> -P
 stream.capture.sink=true`. As MIMH did (its architecture.md "Sound that died under load").
 
-Measured 2026-11-12 (the owner: "i dont hear gun sounds", "sound cuts out ... and it doesnt recover well ... we are
-dropping sounds a lot"):
+Measured 2026-11-12 (the owner's playtest: no gun sounds; the sound cut out and didn't recover well; many sounds
+dropped):
 - Gun sounds: before, no code played any. A player firing (build 37 against five AIs, a scripted pull of arm A, both
   arms, then walking while firing) through the disk driver: 19 of 546 two-second windows over -25 dB before, 145 of 410
   after; the trace has 111 starts of the player's 3/0x2C, 96 casings, 141 of the AIs' 1/0x24 and 77 of bank 2. An AI-only demo: 243

@@ -112,7 +112,7 @@ with the pad's own icons; the rest by their fixed meaning.
 
 ### CHEATS (from GAME's CHEATS row)
 
-Playtest 2026-11-13: the owner, starved of money, and Plus Tech's tune prices brutal past the knee at 98. A page of the
+Playtest 2026-11-13: short of in-game money, with Plus Tech's tune prices brutal past the knee at 98. A page of the
 rows' kind under GAME (the column has no room for an eighth button above the footer, and the buttons' letters have no
 H), so the column keeps GAME lit; back returns to GAME's CHEATS row. `src/screens/pc/pc_cheats.cpp`.
 
