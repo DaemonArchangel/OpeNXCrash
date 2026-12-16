@@ -1,3 +1,9 @@
+# OpeNXCrash
+
+Switch 1 homebrew fork of [OpenPCrash](https://github.com/wegfawefgawefg/OpenPCrash) by wegfawefgawefg and contributors.
+The [Horizon diagnostic](docs/switch.md) checks SD access and controller input. It does not run the game yet.
+The original desktop instructions follow.
+
 # OpenPCrash
 
 OpenPCrash plays **Phantom Crash** (Genki, Xbox, 2002) on Windows, Mac and Linux. It is a new
