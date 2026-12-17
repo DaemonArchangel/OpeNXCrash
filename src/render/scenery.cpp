@@ -410,14 +410,14 @@ bool draw_scenery_views(Scenery& scenery, Renderer& renderer, const SceneryView*
             const SpriteFrame f = renderer_sprite_frame(renderer, -1);
             const float* d = views[0].rect;
             const bool box = renderer.options.fit_43;
-            const float sx = box ? f.scale : static_cast<float>(renderer.width) / 640.0f;
-            const float sy = box ? f.scale : static_cast<float>(renderer.height) / 480.0f;
+            const float sx = box ? f.scale_x : static_cast<float>(renderer.width) / 640.0f;
+            const float sy = box ? f.scale_y : static_cast<float>(renderer.height) / 480.0f;
             const float wx = box ? f.ox : 0.0f, wy = box ? f.oy : 0.0f;
             float* out = scenery.effects->drawn_3d;
-            out[0] = (wx + (d[0] + d[2] * 0.5f) * sx - f.ox) / f.scale;
-            out[1] = (wy + (d[1] + d[3] * 0.5f) * sy - f.oy) / f.scale;
-            out[2] = d[2] * 0.5f * sx / f.scale;
-            out[3] = d[3] * 0.5f * sy / f.scale;
+            out[0] = (wx + (d[0] + d[2] * 0.5f) * sx - f.ox) / f.scale_x;
+            out[1] = (wy + (d[1] + d[3] * 0.5f) * sy - f.oy) / f.scale_y;
+            out[2] = d[2] * 0.5f * sx / f.scale_x;
+            out[3] = d[3] * 0.5f * sy / f.scale_y;
             effects_screen(*scenery.effects, draw, slot_textures, nullptr);
         } else {
             for (int v = 0; v < count; ++v) {

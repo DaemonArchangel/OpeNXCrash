@@ -43,19 +43,32 @@ OptionsItems options_items(Ui& ui) {
 // the port adds PC CONFIG (docs/settings.md) as item 5, before End: seven items as far apart as
 // retail's six (options_item_positions: 43, from y 121), the column centred where retail's was,
 // so half a step higher: y 99.5 to 397.5, under the header's rule and over the footer's
+#ifdef __SWITCH__
+constexpr int item_count = 6;
+constexpr int item_pc = -1, item_end = 5;
+#else
 constexpr int item_count = 7;
 constexpr int item_pc = 5, item_end = 6;
+#endif
 // the original's row of an item, -1 for PC CONFIG
 int item_row(int item) {
+#ifdef __SWITCH__
+    return item;
+#else
     return item < item_pc ? item : item == item_end ? 5 : -1;
+#endif
 }
 float item_x(const OptionsItems& items) {
     return static_cast<float>(items.at[0]);
 }
 float item_y(const OptionsItems& items, int item) {
+#ifdef __SWITCH__
+    return static_cast<float>(items.at[static_cast<std::size_t>(item * 2 + 1)]);
+#else
     const float top = static_cast<float>(items.at[1]);
     const float step = static_cast<float>(items.at[3] - items.at[1]);
     return top - step * 0.5f + step * static_cast<float>(item);
+#endif
 }
 std::string item_help(Ui& ui, int item) {
     if (item == item_pc) {
@@ -219,7 +232,7 @@ void options_step(FrontEnd& fe, Ui& ui) {
         o.cursor = o.from == app_adjust         ? 3
                    : o.from == app_key_config   ? 2
                    : o.from == app_sound_config ? 1
-                   : o.from == app_pc_config    ? item_pc
+                   : o.from == app_pc_config    ? (item_pc >= 0 ? item_pc : item_end)
                                                 : 0;
         o.confirm = 1;
         o.choice = game_options(fe).vibration;

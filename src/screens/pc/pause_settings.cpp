@@ -72,7 +72,11 @@ void open_panel(FrontEnd& fe, Ui& ui, int page) {
 } // namespace
 
 int pause_items_count() {
+#ifdef __SWITCH__
+    return 0;
+#else
     return reports_available() ? 4 : 3;
+#endif
 }
 
 PointerRect pause_item_rect(int item, bool menu_of_its_own) {
@@ -110,6 +114,9 @@ void pause_items(FrontEnd& fe, Ui& ui, bool menu_of_its_own) {
     }
     Campaign& c = fe.campaign;
     const int count = pause_items_count();
+    if (count == 0) {
+        return;
+    }
     PointerRect rects[pause_items_max];
     for (int i = 0; i < count; ++i) {
         rects[i] = pause_item_rect(i, menu_of_its_own);
@@ -144,6 +151,9 @@ bool pause_item_accepted(const Ui& ui, const PointerRect& rect) {
 }
 
 void pause_item_open(FrontEnd& fe, Ui& ui, int item) {
+    if (item < 0 || item >= pause_items_count()) {
+        return;
+    }
     ui_sound(ui, bank_sys, se_menu_accept);
     if (item == pause_item_report) {
         report_panel_open(fe, true);

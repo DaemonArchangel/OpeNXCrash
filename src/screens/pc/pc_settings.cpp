@@ -174,6 +174,10 @@ void pc_settings_load(PcHost& host) {
         const PcSettings& s;
         ~Told() { report_settings(s); }
     } told{s};
+#ifdef __SWITCH__
+    // Hidden PC options cannot override console defaults, including the new UI transform.
+    return;
+#endif
     if (!host.gubsy) {
         return;
     }
@@ -315,6 +319,7 @@ void pc_settings_apply(PcHost& host, bool window) {
     host.settings.frame_cap = 30;
     host.settings.render.vsync = true;
     host.settings.render.render_scale = 100;
+    host.settings.render.fit_43 = false;
 #endif
     const PcSettings& s = host.settings;
     if (host.renderer && host.renderer->vk) {

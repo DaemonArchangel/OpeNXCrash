@@ -10,11 +10,9 @@ namespace {
 void to_screen(SDL_Window* window, float wx, float wy, float& x, float& y) {
     int w = 1, h = 1;
     SDL_GetWindowSize(window, &w, &h);
-    const float scale = std::min(static_cast<float>(w) / 640.0f, static_cast<float>(h) / 480.0f);
-    const float ox = (static_cast<float>(w) - 640.0f * scale) * 0.5f;
-    const float oy = (static_cast<float>(h) - 480.0f * scale) * 0.5f;
-    x = (wx - ox) / scale;
-    y = (wy - oy) / scale;
+    const SpriteFrame frame = sprite_frame(w, h, false, 100);
+    x = (wx - frame.ox) / frame.scale_x;
+    y = (wy - frame.oy) / frame.scale_y;
 }
 
 } // namespace

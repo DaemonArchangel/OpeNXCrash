@@ -18,8 +18,9 @@ int main(int argc, char** argv) {
     std::freopen("sdmc:/switch/OpeNXCrash/application-error.log", "w", stderr);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::setvbuf(stderr, nullptr, _IOLBF, 0);
-    std::printf("M5.1 Horizon application startup\n");
+    std::printf("M5.2 Horizon application startup\n");
     std::printf("Switch input: A/B/X/Y by letter; native name text entry disabled\n");
+    std::printf("Switch native sticks, 15%% dead zone; stretched 16:9 UI; console menus\n");
     const Result result = romfsInit();
     if (R_FAILED(result)) {
         std::fprintf(stderr, "ROMFS mount failed: 0x%x\n", unsigned(result));

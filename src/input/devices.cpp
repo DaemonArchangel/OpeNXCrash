@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <ginput/ginput.hpp>
 #include <gubsy/input/profile_settings.hpp>
 #include <gubsy/input/types.hpp>
@@ -94,6 +95,35 @@ int raw_axis(SDL_Gamepad* pad, const PadCalibration* calibration, SDL_GamepadAxi
     const int raw = SDL_GetGamepadAxis(pad, axis);
     return calibration ? calibrated_axis(calibration->stick[stick][index], raw) : raw;
 }
+
+#ifdef __SWITCH__
+// Native SDL's joystick axes are always LX, LY, RX, RY for the libnx pad.
+// Read these directly: neither a PC profile's missing stick binding nor a desktop
+// calibration may suppress movement. Joy-Con need much less than a 50% dead zone.
+constexpr int nx_stick_dead = 32767 * 15 / 100;
+void nx_stick(const std::vector<SDL_Gamepad*>& pads, int stick, std::int16_t out[2],
+              int& peak_raw) {
+    out[0] = out[1] = 0;
+    int strongest = 0;
+    for (SDL_Gamepad* pad : pads) {
+        SDL_Joystick* joy = SDL_GetGamepadJoystick(pad);
+        if (!joy) {
+            continue;
+        }
+        const int x = SDL_GetJoystickAxis(joy, stick * 2);
+        const int y = -static_cast<int>(SDL_GetJoystickAxis(joy, stick * 2 + 1));
+        peak_raw = std::max(peak_raw, std::max(std::abs(x), std::abs(y)));
+        const int sx = pad_stick_axis(x, nx_stick_dead);
+        const int sy = pad_stick_axis(y, nx_stick_dead);
+        const int strength = std::max(std::abs(sx), std::abs(sy));
+        if (strength > strongest) {
+            out[0] = static_cast<std::int16_t>(sx);
+            out[1] = static_cast<std::int16_t>(sy);
+            strongest = strength;
+        }
+    }
+}
+#endif
 
 // a pad stick for one of the two sticks: the first of the player's pads whose bound stick is off
 // centre after the dead zone (pads_stick_read), XInput's sense (y up). The zone is the
@@ -287,6 +317,26 @@ void read_player(InputDevices& devices, GubsyRuntime& runtime, const ReadOptions
         }
     }
 
+#ifdef __SWITCH__
+    int raw[2] = {};
+    nx_stick(pads, 0, sample.stick[0], raw[0]);
+    nx_stick(pads, 1, sample.stick[1], raw[1]);
+    // Bounded instrumentation of the exact sample feeding battle movement.
+    if (options.fight && index == 0) {
+        static int reads = 0, raw_peak[2] = {}, routed_peak[2] = {};
+        for (int stick = 0; stick < 2; ++stick) {
+            raw_peak[stick] = std::max(raw_peak[stick], raw[stick]);
+            routed_peak[stick] = std::max(routed_peak[stick],
+                std::max(std::abs(static_cast<int>(sample.stick[stick][0])),
+                         std::abs(static_cast<int>(sample.stick[stick][1]))));
+        }
+        if (++reads >= 300) {
+            std::fprintf(stderr, "input: native stick peak raw L=%d R=%d, routed L=%d R=%d, pads=%zu\n",
+                         raw_peak[0], raw_peak[1], routed_peak[0], routed_peak[1], pads.size());
+            reads = raw_peak[0] = raw_peak[1] = routed_peak[0] = routed_peak[1] = 0;
+        }
+    }
+#else
     // sticks: a pad's off centre first, else the keys (full lean, or the walk lean)
     const int lean = is_down(PadAction::Walk) ? walk_lean : 0x7FFF;
     const StickZones zones = stick_zones(runtime, index);
@@ -308,6 +358,8 @@ void read_player(InputDevices& devices, GubsyRuntime& runtime, const ReadOptions
         sample.stick[1][0] = keys(PadAction::RightStickRight, PadAction::RightStickLeft, 0x7FFF);
         sample.stick[1][1] = keys(PadAction::RightStickUp, PadAction::RightStickDown, 0x7FFF);
     }
+
+#endif
 
     // the mouse aims the upper body, while captured, for a profile that binds it
     const bool aiming = mouse && options.mouse_captured &&

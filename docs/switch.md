@@ -409,3 +409,40 @@ Hardware check: launch the application NRO, enter new game, navigate
 the existing name grid without an OS keyboard appearing, verify each
 face button by letter, complete name entry, and advance to the next
 screen. Preserve the application logs for any further blockers.
+
+## M5.2 console controls, menus and 16:9 presentation
+
+M5.1 hardware logs confirm name entry, the town map, hangar, dealer and
+a live six-entrant battle. The measured battle samples range from 24–29
+FPS (GPU median roughly 10–11 ms); isolated long CPU frame spikes still
+need investigation after functional validation.
+
+Native SDL now uses the active Npad ID (including handheld), reports
+both axes from the active libnx pad and refreshes held axes after
+controller changes. The SDL-native axis order is LX, LY, RX, RY.
+On Horizon the application samples this order directly, rather than
+depending on stored PC stick bindings or PC calibration. The platform
+uses a 15% inner dead zone with full-range rescaling and selects the
+strongest stick across the assigned pads. SDL's button-letter patch
+and controller trigger/button bindings remain unchanged. A periodic
+battle log records raw and post-dead-zone stick peaks for both sticks
+so a hardware test can isolate remaining problems.
+
+The existing 640x480 2D coordinates are mapped independently in X and Y
+to the 1280x720 target (2.0x and 1.5x at 720p). Sprite viewports,
+scissors, projection of 3D effects and pointer coordinates use the
+same transform. Original title-safe clipping is retained, and the 3D
+camera still renders in wide aspect. This is intentional horizontal
+stretching, not a menu redesign or artwork replacement.
+
+Horizon options use the existing six non-PC rows and their stored
+positions; no PC CONFIG entry. The desktop-only pause items are
+disabled, leaving the existing base pause controls. Hidden PC options
+no longer load on Switch, while game saves and in-game options remain.
+Desktop settings and presentation are unchanged. Resolution, FIFO
+vsync, the 30 FPS cap and stock clocks remain unchanged.
+
+Hardware: move the left stick in four directions and diagonals in a
+live fight, verify the right stick and all buttons, visit options and
+pause screens, and check the new 16:9 UI. Send application-error.log
+even if it works, for the native stick peak counters.

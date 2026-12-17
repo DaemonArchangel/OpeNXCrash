@@ -1,0 +1,122 @@
+--- a/src/joystick/switch/SDL_sysjoystick.c
++++ b/src/joystick/switch/SDL_sysjoystick.c
+@@ -171,12 +171,10 @@
+         if (joy) {
+             padUpdate(&state[i].pad);
+-            state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType((HidNpadIdType)i);
+-            state[i].pad_style = state[i].pad_style_prev = hidGetNpadStyleSet((HidNpadIdType)i);
++            state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType(SWITCH_NpadId(i));
++            state[i].pad_style = state[i].pad_style_prev = hidGetNpadStyleSet(SWITCH_NpadId(i));
+             // update pad mapping
+-            if (!(state[i].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-                (state[i].pad_type & HidDeviceTypeBits_JoyLeft)) {
++            if ((state[i].pad_style & HidNpadStyleTag_NpadJoyLeft) && !(state[i].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+                 state[i].pad_mapping = (HidNpadButton *)&pad_mapping_left_joy;
+-            } else if (!(state[i].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-                       (state[i].pad_type & HidDeviceTypeBits_JoyRight)) {
++            } else if ((state[i].pad_style & HidNpadStyleTag_NpadJoyRight) && !(state[i].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+                 state[i].pad_mapping = (HidNpadButton *)&pad_mapping_right_joy;
+             } else {
+@@ -189,4 +187,5 @@
+             SDL_SendJoystickAxis(timestamp, joy, 2, 0);
+             SDL_SendJoystickAxis(timestamp, joy, 3, 0);
++            SDL_zeroa(state[i].sticks_old);
+             state[i].pad.buttons_cur = 0;
+             state[i].pad.buttons_old = 0;
+@@ -210,11 +209,9 @@
+     hidSetNpadJoyHoldType(HidNpadJoyHoldType_Horizontal);
+ 
+-    state[0].pad_type = state[0].pad_type_prev = hidGetNpadDeviceType((HidNpadIdType)0);
+-    state[0].pad_style = state[0].pad_style_prev = hidGetNpadStyleSet((HidNpadIdType)0);
+-    if (!(state[0].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-        (state[0].pad_type & HidDeviceTypeBits_JoyLeft)) {
++    state[0].pad_type = state[0].pad_type_prev = hidGetNpadDeviceType(SWITCH_NpadId(0));
++    state[0].pad_style = state[0].pad_style_prev = hidGetNpadStyleSet(SWITCH_NpadId(0));
++    if ((state[0].pad_style & HidNpadStyleTag_NpadJoyLeft) && !(state[0].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+         state[0].pad_mapping = (HidNpadButton *)&pad_mapping_left_joy;
+-    } else if (!(state[0].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-               (state[0].pad_type & HidDeviceTypeBits_JoyRight)) {
++    } else if ((state[0].pad_style & HidNpadStyleTag_NpadJoyRight) && !(state[0].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+         state[0].pad_mapping = (HidNpadButton *)&pad_mapping_right_joy;
+     } else {
+@@ -226,11 +223,9 @@
+         padInitialize(&state[i].pad, HidNpadIdType_No1 + i);
+         padUpdate(&state[i].pad);
+-        state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType((HidNpadIdType)i);
+-        state[i].pad_style = state[i].pad_style_prev = hidGetNpadStyleSet((HidNpadIdType)i);
+-        if (!(state[i].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-            (state[i].pad_type & HidDeviceTypeBits_JoyLeft)) {
++        state[i].pad_type = state[i].pad_type_prev = hidGetNpadDeviceType(SWITCH_NpadId(i));
++        state[i].pad_style = state[i].pad_style_prev = hidGetNpadStyleSet(SWITCH_NpadId(i));
++        if ((state[i].pad_style & HidNpadStyleTag_NpadJoyLeft) && !(state[i].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+             state[i].pad_mapping = (HidNpadButton *)&pad_mapping_left_joy;
+-        } else if (!(state[i].pad_style & HidNpadStyleTag_NpadJoyDual) &&
+-                   (state[i].pad_type & HidDeviceTypeBits_JoyRight)) {
++        } else if ((state[i].pad_style & HidNpadStyleTag_NpadJoyRight) && !(state[i].pad_style & (HidNpadStyleTag_NpadHandheld | HidNpadStyleTag_NpadJoyDual | HidNpadStyleTag_NpadFullKey))) {
+             state[i].pad_mapping = (HidNpadButton *)&pad_mapping_right_joy;
+         } else {
+@@ -421,10 +416,17 @@
+     padUpdate(&state[index].pad);
+     if (!padIsConnected(&state[index].pad)) {
++        for (int stick = 0; stick < 2; ++stick) {
++            if (state[index].sticks_old[stick].x || state[index].sticks_old[stick].y) {
++                SDL_SendJoystickAxis(timestamp, joystick, stick * 2, 0);
++                SDL_SendJoystickAxis(timestamp, joystick, stick * 2 + 1, 0);
++                state[index].sticks_old[stick] = (HidAnalogStickState){0, 0};
++            }
++        }
+         return;
+     }
+ 
+     // update pad type and style, open controller support applet if needed
+-    state[index].pad_type = hidGetNpadDeviceType((HidNpadIdType)index);
+-    state[index].pad_style = hidGetNpadStyleSet((HidNpadIdType)index);
++    state[index].pad_type = hidGetNpadDeviceType(SWITCH_NpadId(index));
++    state[index].pad_style = hidGetNpadStyleSet(SWITCH_NpadId(index));
+     if (state[index].pad_type != state[index].pad_type_prev || state[index].pad_style != state[index].pad_style_prev) {
+         SWITCH_UpdateControllerSupport(timestamp, padIsHandheld(&state[index].pad) ? true : false);
+@@ -432,27 +434,21 @@
+     }
+ 
+-    // only handle axes in non-single joycon mode
+-    if (state[index].pad_style & HidNpadStyleTag_NpadJoyDual || (state[index].pad_type != HidDeviceTypeBits_JoyLeft && state[index].pad_type != HidDeviceTypeBits_JoyRight)) {
+-        // axis left
+-        if (state[index].sticks_old[0].x != state[index].pad.sticks[0].x) {
+-            SDL_SendJoystickAxis(timestamp, joystick, 0, (Sint16)state[index].pad.sticks[0].x);
+-            state[index].sticks_old[0].x = state[index].pad.sticks[0].x;
+-        }
+-        if (state[index].sticks_old[0].y != state[index].pad.sticks[0].y) {
+-            SDL_SendJoystickAxis(timestamp, joystick, 1, (Sint16)-state[index].pad.sticks[0].y);
+-            state[index].sticks_old[0].y = -state[index].pad.sticks[0].y;
+-        }
+-        state[index].sticks_old[0] = padGetStickPos(&state[index].pad, 0);
+-        // axis right
+-        if (state[index].sticks_old[1].x != state[index].pad.sticks[1].x) {
+-            SDL_SendJoystickAxis(timestamp, joystick, 2, (Sint16)state[index].pad.sticks[1].x);
+-            state[index].sticks_old[1].x = state[index].pad.sticks[1].x;
+-        }
+-        if (state[index].sticks_old[1].y != state[index].pad.sticks[1].y) {
+-            SDL_SendJoystickAxis(timestamp, joystick, 3, (Sint16)-state[index].pad.sticks[1].y);
+-            state[index].sticks_old[1].y = -state[index].pad.sticks[1].y;
+-        }
+-        state[index].sticks_old[1] = padGetStickPos(&state[index].pad, 1);
+-    }
++    // Read the active libnx pad rather than a cached raw HID member. SDL deduplicates
++    // unchanged samples; always submit connected axes so a style reset cannot lose a held stick.
++    HidAnalogStickState left = padGetStickPos(&state[index].pad, 0);
++    HidAnalogStickState right = padGetStickPos(&state[index].pad, 1);
++    if (state[index].pad_mapping == pad_mapping_left_joy) {
++        left = (HidAnalogStickState){-left.y, left.x};
++        right = (HidAnalogStickState){0, 0};
++    } else if (state[index].pad_mapping == pad_mapping_right_joy) {
++        left = (HidAnalogStickState){right.y, -right.x};
++        right = (HidAnalogStickState){0, 0};
++    }
++    SDL_SendJoystickAxis(timestamp, joystick, 0, (Sint16)SDL_clamp(left.x, -32768, 32767));
++    SDL_SendJoystickAxis(timestamp, joystick, 1, (Sint16)SDL_clamp(-left.y, -32768, 32767));
++    SDL_SendJoystickAxis(timestamp, joystick, 2, (Sint16)SDL_clamp(right.x, -32768, 32767));
++    SDL_SendJoystickAxis(timestamp, joystick, 3, (Sint16)SDL_clamp(-right.y, -32768, 32767));
++    state[index].sticks_old[0] = left;
++    state[index].sticks_old[1] = right;
+ 
+     SWITCH_SendSensors(timestamp, joystick, &state[index]);

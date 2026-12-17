@@ -333,10 +333,10 @@ void vk_sprites_record(RendererState& vk, SpriteLayer layer) {
             float view[4], clip[4];
             quad_viewport(s, run.pass, run.view, view);
             const SpriteFrame f = view_frame(vk.options, s, run.view, target.width, target.height);
-            const float x0 = f.ox + f.shift * f.scale, y0 = f.oy;
+            const float x0 = f.ox + f.shift * f.scale_x, y0 = f.oy;
             const float rx = sprite_frame_reach(f), ry = sprite_frame_reach_y(f);
-            VkViewport viewport{x0 + (view[0] - rx) * f.scale, y0 + (view[1] - ry) * f.scale,
-                                (view[2] + rx * 2.0f) * f.scale, (view[3] + ry * 2.0f) * f.scale,
+            VkViewport viewport{x0 + (view[0] - rx) * f.scale_x, y0 + (view[1] - ry) * f.scale_y,
+                                (view[2] + rx * 2.0f) * f.scale_x, (view[3] + ry * 2.0f) * f.scale_y,
                                 0, 1};
             anchor_clip(view, f, run.anchor, clip);
             // the screen adjust moved the 2D (Ui::screen_shift): its box clips go with it
@@ -344,9 +344,9 @@ void vk_sprites_record(RendererState& vk, SpriteLayer layer) {
                 clip[0] += vk.screen_shift[0];
                 clip[1] += vk.screen_shift[1];
             }
-            float sx0 = x0 + clip[0] * f.scale, sy0 = y0 + clip[1] * f.scale;
-            float sx1 = x0 + (clip[0] + clip[2]) * f.scale;
-            float sy1 = y0 + (clip[1] + clip[3]) * f.scale;
+            float sx0 = x0 + clip[0] * f.scale_x, sy0 = y0 + clip[1] * f.scale_y;
+            float sx1 = x0 + (clip[0] + clip[2]) * f.scale_x;
+            float sy1 = y0 + (clip[1] + clip[3]) * f.scale_y;
             if (run.wide) {
                 viewport = VkViewport{0, 0, tw, th, 0, 1}; // the 640x480 over the whole target
                 sx0 = sy0 = 0, sx1 = tw, sy1 = th;

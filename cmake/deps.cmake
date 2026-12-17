@@ -53,11 +53,13 @@ if(PHANTOMCRASH_NX_HOST)
         FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
             GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217
             PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-vulkan-only.patch" ${phantomcrash_apply}
-            COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-letter-buttons.patch" ${phantomcrash_apply})
+            COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-letter-buttons.patch" ${phantomcrash_apply}
+            COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-native-sticks.patch" ${phantomcrash_apply})
     else()
         FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
             GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217
-            PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-letter-buttons.patch" ${phantomcrash_apply})
+            PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-letter-buttons.patch" ${phantomcrash_apply}
+            COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-native-sticks.patch" ${phantomcrash_apply})
     endif()
 else()
     FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git

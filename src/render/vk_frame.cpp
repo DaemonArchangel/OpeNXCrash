@@ -90,11 +90,11 @@ VkRect2D scene_clip(const RendererState& vk, const FrameSetup& setup, int width,
     const float rx = sprite_frame_reach(f), ry = sprite_frame_reach_y(f);
     const float tw = static_cast<float>(width), th = static_cast<float>(height);
     // moved with the screen adjust, as the 3D and the 2D are
-    const float sx = setup.screen_shift[0] * f.scale, sy = setup.screen_shift[1] * f.scale;
-    const float x0 = std::clamp(std::floor(f.ox + sx + (32.0f - rx) * f.scale), 0.0f, tw);
-    const float y0 = std::clamp(std::floor(f.oy + sy + (16.0f - ry) * f.scale), 0.0f, th);
-    const float x1 = std::clamp(std::ceil(f.ox + sx + (608.0f + rx) * f.scale), x0, tw);
-    const float y1 = std::clamp(std::ceil(f.oy + sy + (464.0f + ry) * f.scale), y0, th);
+    const float sx = setup.screen_shift[0] * f.scale_x, sy = setup.screen_shift[1] * f.scale_y;
+    const float x0 = std::clamp(std::floor(f.ox + sx + (32.0f - rx) * f.scale_x), 0.0f, tw);
+    const float y0 = std::clamp(std::floor(f.oy + sy + (16.0f - ry) * f.scale_y), 0.0f, th);
+    const float x1 = std::clamp(std::ceil(f.ox + sx + (608.0f + rx) * f.scale_x), x0, tw);
+    const float y1 = std::clamp(std::ceil(f.oy + sy + (464.0f + ry) * f.scale_y), y0, th);
     return VkRect2D{{static_cast<std::int32_t>(x0), static_cast<std::int32_t>(y0)},
                     {static_cast<std::uint32_t>(x1 - x0), static_cast<std::uint32_t>(y1 - y0)}};
 }
