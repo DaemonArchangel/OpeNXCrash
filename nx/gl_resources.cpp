@@ -11,6 +11,12 @@ namespace nxgfx {
 namespace {
 constexpr size_t max_upload = 128u * 1024u * 1024u;
 constexpr unsigned max_instances = 65536;
+// The Switch GLAD generator omits these EXT_texture_compression_s3tc tokens.
+// Values are defined by the Khronos extension registry; check runtime support
+// separately rather than assuming header presence implies driver support.
+constexpr GLenum compressed_rgba_dxt1 = 0x83f1;
+constexpr GLenum compressed_rgba_dxt3 = 0x83f2;
+constexpr GLenum compressed_rgba_dxt5 = 0x83f3;
 static_assert(sizeof(Vertex) == 8 * sizeof(float));
 static_assert(sizeof(Instance) == 16 * sizeof(float));
 
@@ -79,9 +85,9 @@ bool has_extension(const char* wanted) {
 GLenum internal_format(TextureFormat format) {
     switch (format) {
     case TextureFormat::rgba8: return GL_RGBA8;
-    case TextureFormat::bc1: return GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
-    case TextureFormat::bc2: return GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
-    case TextureFormat::bc3: return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+    case TextureFormat::bc1: return compressed_rgba_dxt1;
+    case TextureFormat::bc2: return compressed_rgba_dxt3;
+    case TextureFormat::bc3: return compressed_rgba_dxt5;
     }
     return 0;
 }
