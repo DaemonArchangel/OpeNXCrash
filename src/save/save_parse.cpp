@@ -5,6 +5,7 @@
 #include "save/save.hpp"
 #include "save/save_read.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 
@@ -19,12 +20,31 @@ std::int64_t parse_iso_time(const std::string& text) {
                     &utc.tm_hour, &utc.tm_min, &utc.tm_sec) != 6) {
         return 0;
     }
+#ifdef __SWITCH__
+    // The save format is UTC. Horizon's newlib has no timegm; mktime would apply the local zone.
+    using namespace std::chrono;
+    if (utc.tm_year < -32767 || utc.tm_year > 32767 || utc.tm_mon < 1 ||
+        utc.tm_mon > 12 || utc.tm_mday < 1 || utc.tm_mday > 31 ||
+        utc.tm_hour < 0 || utc.tm_hour > 23 || utc.tm_min < 0 || utc.tm_min > 59 ||
+        utc.tm_sec < 0 || utc.tm_sec > 60) {
+        return 0;
+    }
+    const year_month_day date{year{utc.tm_year}, month{static_cast<unsigned>(utc.tm_mon)},
+                              day{static_cast<unsigned>(utc.tm_mday)}};
+    if (!date.ok()) {
+        return 0;
+    }
+    return duration_cast<seconds>((sys_days{date} + hours{utc.tm_hour} +
+                                    minutes{utc.tm_min} + seconds{utc.tm_sec}).time_since_epoch())
+        .count();
+#else
     utc.tm_year -= 1900;
     utc.tm_mon -= 1;
 #ifdef _WIN32
     return static_cast<std::int64_t>(_mkgmtime(&utc));
 #else
     return static_cast<std::int64_t>(timegm(&utc));
+#endif
 #endif
 }
 
