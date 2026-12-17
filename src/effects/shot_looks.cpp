@@ -82,8 +82,8 @@ void shot_look_queue(const Effects& fx, const ShotSnap& s, const Mat4& m, float 
     const int pass = late ? 9 : 2;
     if (look.model != -1) {
         effects_queue_slot(fx, look.model, top, pass, 0, 0xFFFFFFFF, view, items);
-    } else if (look.quad != -1) {
-        effects_queue_quad(fx, look.quad, billboard_matrix(row_of(top, 3), eye, 0, 0, 0),
+    } else if (look.quad_slot != -1) {
+        effects_queue_quad(fx, look.quad_slot, billboard_matrix(row_of(top, 3), eye, 0, 0, 0),
                            mesh_additive | mesh_factor, 0xFFFFFFFF, pass, view, items);
     }
     if (look.flame) {

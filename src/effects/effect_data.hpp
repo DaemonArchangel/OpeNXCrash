@@ -105,7 +105,7 @@ struct ImpactRow {
 // shot_model_draw's row by WeaponRecord.shot_model
 struct ShotLook {
     bool billboard = false;
-    int model = -1, quad = -1; // a model slot, else a quad's base slot (-1 none)
+    int model = -1, quad_slot = -1; // a model slot, else a quad's base slot (-1 none)
     bool flame = false;        // the flame model 0x3F3 and a trail
     float scale = 1;
     float flame_z = 0;

@@ -190,7 +190,7 @@ bool load_effect_data(const Pack& core, EffectData& data, std::string& error) {
             ShotLook& look = row(data.shot_looks, id);
             look.billboard = form.get_int("billboard").value_or(0) != 0;
             look.model = form.get_int("model").value_or(-1);
-            look.quad = form.get_int("quad").value_or(-1);
+            look.quad_slot = form.get_int("quad").value_or(-1);
             look.flame = form.get_int("flame").value_or(0) == 1;
             look.scale = one_float(form, "scale");
             look.flame_z = one_float(form, "flame_z");
