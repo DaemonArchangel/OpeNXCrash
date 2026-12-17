@@ -19,3 +19,24 @@ $(TARGET).nacp: Makefile
 
 $(TARGET).nro: $(TARGET).elf $(TARGET).nacp
 	elf2nro $< $@ --nacp=$(TARGET).nacp
+
+# Native reference path; no assets or SDL dependencies.
+GRAPHICS := build/OpeNXCrash-graphics
+PORTLIBS := $(DEVKITPRO)/portlibs/switch
+
+.PHONY: graphics
+graphics: $(GRAPHICS).nro
+
+$(GRAPHICS).elf: graphics.cpp Makefile
+	mkdir -p build
+	$(CXX) $(ARCH) -O2 -ffunction-sections -fdata-sections -std=gnu++20 -Wall -Wextra -D__SWITCH__ \
+	    -isystem $(DEVKITPRO)/libnx/include -isystem $(PORTLIBS)/include graphics.cpp \
+	    -specs=$(DEVKITPRO)/libnx/switch.specs -L$(PORTLIBS)/lib -L$(DEVKITPRO)/libnx/lib \
+	    -Wl,--gc-sections -lglad -lEGL -lglapi -ldrm_nouveau -lnx -o $@
+
+$(GRAPHICS).nacp: Makefile
+	mkdir -p build
+	nacptool --create "OpeNXCrash Graphics" "DaemonArchangel" 0.3.0 $@
+
+$(GRAPHICS).nro: $(GRAPHICS).elf $(GRAPHICS).nacp
+	elf2nro $< $@ --nacp=$(GRAPHICS).nacp

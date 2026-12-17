@@ -99,3 +99,38 @@ Build with:
 The NRO is build-nx-sim/OpeNXCrash-sim.nro. No renderer or audio integration
 has been completed. Hardware timing, correctness and repeatability must
 be verified from the batch logs before drawing performance conclusions.
+
+## M3 platform graphics reference (0.3.0)
+
+M2 hardware batch: 8/8 cases passed, 4,800 forward steps and 40 rollback
+checks with no differences; the user reported empty sim-error.log. World size
+335,920 bytes. Mean step times in the reported cases were around 0.94–1.53 ms.
+These are simulation-only results, not full-game frametimes.
+
+The M3 platform reference is independent of the upstream Vulkan renderer.
+Horizon homebrew does not have the desktop Vulkan/SDL3 setup assumed upstream.
+Mesa/EGL via devkitPro's Switch portlibs is a supported GPU reference backend;
+this does not select it as the final renderer. The new NRO uses only original
+procedural geometry and texture data and has no content dependencies.
+
+Build: install switch-mesa, switch-glad and switch-libdrm_nouveau, then
+`make -C nx graphics -j2`. The existing Switch NRO workflow packages the
+graphics NRO in addition to the two existing tools. The new NRO is
+nx/build/OpeNXCrash-graphics.nro.
+
+Run with stock clocks and full application memory. It presents up to 360 frames
+of rotating checkerboard quads at a fixed 1280x720 offscreen render size,
+blitted to the actual EGL surface. It exercises indexed instancing, depth
+testing, shader compilation and linking, texture upload/mipmaps, renderbuffer
+allocation, framebuffer completeness, presentation and resource cleanup.
+Press + to stop early. The application exits automatically. No clock changes.
+Collect sdmc:/switch/OpeNXCrash/graphics.log and note whether the quads were
+visible and rotating. Logs are flushed line-by-line so a failed initialization
+or incomplete run should leave a useful trace.
+
+CPU submit, swap and elapsed GPU query statistics are separate. The swap
+interval is requested based on the reported EGL config range; a requested
+interval is not evidence of 30 FPS. Timer queries are opportunistic and their
+sample count can be smaller than the frame count. This is a platform reference,
+not a game rendering benchmark. Existing Vulkan sources and simulation are
+unchanged. Full renderer integration and actual gameplay remain unverified.

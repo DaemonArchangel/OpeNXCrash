@@ -14,6 +14,10 @@ jobs:
           command -v cmake || (apt-get update && apt-get install -y cmake)
           cmake -S . -B build-nx-sim -DCMAKE_TOOLCHAIN_FILE=nx/toolchain.cmake -DPHANTOMCRASH_NX_SIM=ON -DCMAKE_BUILD_TYPE=Release
           cmake --build build-nx-sim --parallel 4
+      - name: Build native graphics reference
+        run: |
+          dkp-pacman -S --needed --noconfirm switch-mesa switch-glad switch-libdrm_nouveau
+          make -C nx graphics -j2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -21,5 +25,6 @@ jobs:
           path: |
             nx/build/OpeNXCrash.nro
             build-nx-sim/OpeNXCrash-sim.nro
+            nx/build/OpeNXCrash-graphics.nro
           if-no-files-found: error
           retention-days: 30
