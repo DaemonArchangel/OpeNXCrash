@@ -356,7 +356,7 @@ void draw_shadow_volumes(const DrawContext& context, const std::vector<const Pas
         quad.depth_test = false;
         quad.depth_write = false;
         quad.cull = Cull::none;
-        quad.stencil = Stencil::quad;
+        quad.stencil = Stencil::screen_quad;
         out.items.push_back(quad);
     }
 }

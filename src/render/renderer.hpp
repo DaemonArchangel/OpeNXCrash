@@ -46,7 +46,7 @@ enum class Blend : std::uint8_t { none, alpha, add, no_colour, premultiplied };
 enum class Cull : std::uint8_t { none, back, front };
 // stencil setups: fighters zero the count they cover (pass 4); volumes count front faces up and
 // back faces down with z on, the reverse with z off; the shadow quad draws where the count >= 1
-enum class Stencil : std::uint8_t { off, zero_on_pass, volume, volume_inside, quad };
+enum class Stencil : std::uint8_t { off, zero_on_pass, volume, volume_inside, screen_quad };
 
 // texture addressing per axis, as the original's layer word picks it
 enum class Address : std::uint8_t { Clamp, Wrap, Mirror };

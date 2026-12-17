@@ -107,7 +107,7 @@ void stencil_faces(Stencil stencil, VkStencilOpState& front, VkStencilOpState& b
         front.passOp = VK_STENCIL_OP_DECREMENT_AND_WRAP;
         back.passOp = VK_STENCIL_OP_INCREMENT_AND_WRAP;
         break;
-    case Stencil::quad:
+    case Stencil::screen_quad:
         // D3D LEQUAL against ref 1: 1 <= the count; pass REPLACE
         front.compareOp = back.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
         front.reference = back.reference = 1;
