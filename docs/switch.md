@@ -166,3 +166,43 @@ interruption via + or applet exit is recorded separately. If any stage
 fails, the last checkpoint identifies the first-swap, direct draw,
 offscreen draw/blit, or timed submission path. Do not confuse a successful
 CI with a validated GPU runtime.
+
+## M3.1 hardware sign-off (2026-12-17)
+
+The tester visually confirmed correct rendering. The 0.3.1 log reports
+360/360 geometry frames (1 direct and 359 offscreen), 358 timer samples,
+no fallback, and clean resource shutdown. Native 720p configuration
+succeeded. EGL reported width=0 and height=0 with EGL_SUCCESS both before
+and after first swap and on every refresh; libnx reported 1280x720.
+Therefore the native extent fallback is required on this Mesa version
+(not merely during initial acquisition).
+
+The measured average submission-plus-present wall time was 32.962 ms
+(max 33.581 ms), approximately 30.34 frames/sec; wall time within submission
+averaged 32.713 ms and swap averaged 0.250 ms. GPU elapsed averaged 0.880 ms
+(max 20.059 ms), with framebuffer setup 7.164 ms. Submission wall time
+includes driver and pacing waits; it is not CPU active time. No conclusion
+about full-scene performance follows from this synthetic workload.
+The submitted M2 and asset logs again report 8/8 cases, 40 rollback checks
+without mismatch, and all 408 packs valid.
+
+## M3.2 reusable presentation host (0.3.2)
+
+The validated EGL initialization, native extent workaround, default-buffer
+prime, present and teardown move into nx/egl_host.hpp and nx/egl_host.cpp.
+The procedural sample now consumes this host as a client. It retains the
+same draw sequence, 720p resolution, and default requested swap interval 2.
+The host is single-owner, on the owning thread; release GL client objects
+before stop_context on both success and partial failure.
+
+Measure both elapsed frame submission and kernel-reported scheduled time
+for the main thread via InfoType_ThreadTickCount (legacy query fallback).
+Unsupported queries produce zero samples, not fabricated timings. This
+counts scheduled time including driver calls on the main thread, not
+other driver worker threads or total system CPU usage. GPU elapsed time
+remains measured separately. No changes to gameplay, game assets or the
+existing Vulkan renderer. No clock changes.
+
+Next platform work should focus on reusable resource upload, render target
+and scene interfaces. Do not treat the reference pipeline as a complete
+renderer or benchmark of the original game.
