@@ -7,15 +7,15 @@ TARGET := build/OpeNXCrash
 .PHONY: all
 all: $(TARGET).nro
 
-$(TARGET).elf: main.cpp inspect.cpp inspect.hpp ../src/cook/pack_format.hpp Makefile
+$(TARGET).elf: main.cpp inspect.cpp inspect.hpp decode.hpp $(wildcard ../src/cook/*.hpp ../src/assets/*.hpp) Makefile
 	mkdir -p build
 	$(CXX) $(ARCH) -O2 -std=gnu++20 -ffp-contract=off -Wall -Wextra -D__SWITCH__ \
-	    -I../src -I$(DEVKITPRO)/libnx/include main.cpp inspect.cpp \
+	    -I../src -isystem $(DEVKITPRO)/libnx/include main.cpp inspect.cpp \
 	    -specs=$(DEVKITPRO)/libnx/switch.specs -L$(DEVKITPRO)/libnx/lib -lnx -o $@
 
 $(TARGET).nacp: Makefile
 	mkdir -p build
-	nacptool --create OpeNXCrash "DaemonArchangel / OpenPCrash" 0.1.0 $@
+	nacptool --create OpeNXCrash "DaemonArchangel / OpenPCrash" 0.1.1 $@
 
 $(TARGET).nro: $(TARGET).elf $(TARGET).nacp
 	elf2nro $< $@ --nacp=$(TARGET).nacp

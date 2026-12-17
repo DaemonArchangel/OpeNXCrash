@@ -174,4 +174,22 @@ struct BlobReader {
 
 // 64-bit hash of a byte run (word-at-a-time multiply and rotate, then an avalanche): change
 // detection, not security
-std::uint64_t hash_bytes(const void* data, std::size_t size);
+inline std::uint64_t hash_bytes(const void* data, std::size_t size) {
+    const auto* p = static_cast<const std::uint8_t*>(data);
+    const std::uint64_t k = 0x9E3779B97F4A7C15ull;
+    std::uint64_t h = 0x243F6A8885A308D3ull ^ (size * k);
+    std::size_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        std::uint64_t word;
+        std::memcpy(&word, p + i, 8);
+        h = ((h ^ (word * k)) << 27 | (h ^ (word * k)) >> 37) * 0xC2B2AE3D27D4EB4Full;
+    }
+    std::uint64_t tail = 0;
+    std::memcpy(&tail, p + i, size - i);
+    h ^= tail * k;
+    h ^= h >> 33;
+    h *= 0xFF51AFD7ED558CCDull;
+    h ^= h >> 33;
+    h *= 0xC4CEB9FE1A85EC53ull;
+    return h ^ (h >> 33);
+}
