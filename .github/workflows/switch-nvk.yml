@@ -100,7 +100,9 @@ jobs:
       - name: Install build tools
         run: |
           apt-get update && apt-get install -y cmake glslang-tools
-          dkp-pacman -S --needed --noconfirm switch-expat switch-zstd switch-zlib
+          test -s "$DEVKITPRO/portlibs/switch/lib/libexpat.a" || dkp-pacman -S --needed --noconfirm switch-libexpat
+          test -s "$DEVKITPRO/portlibs/switch/lib/libzstd.a" || dkp-pacman -S --needed --noconfirm switch-libzstd
+          test -s "$DEVKITPRO/portlibs/switch/lib/libz.a" || dkp-pacman -S --needed --noconfirm switch-zlib
       - name: Build existing Vulkan renderer with native SDL3 host
         run: |
           (cd sdk/nvk && sha256sum -c SHA256SUMS)
