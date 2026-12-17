@@ -175,3 +175,15 @@ diff --git a/src/project_paths.cpp b/src/project_paths.cpp
  #else
      ifaddrs* interfaces = nullptr;
      if (getifaddrs(&interfaces) != 0 || interfaces == nullptr)
+--- a/src/sync_transport_udp.cpp
++++ b/src/sync_transport_udp.cpp
+@@ -180,7 +180,8 @@
+ }
+ 
+ std::string sender_endpoint_string(const sockaddr_in& addr) {
+-    char ip[INET_ADDRSTRLEN] = {};
++    // Dotted IPv4 has at most 15 characters plus its terminator.
++    char ip[sizeof("255.255.255.255")] = {};
+     if (!inet_ntop(AF_INET, &addr.sin_addr, ip, sizeof(ip)))
+         return {};
+     return std::string(ip) + ":" + std::to_string(ntohs(addr.sin_port));
