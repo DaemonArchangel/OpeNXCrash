@@ -11,6 +11,14 @@
 #include "render/renderer.hpp"
 #endif
 
+#ifdef PHANTOMCRASH_NX_RUNTIME
+#include <SDL3_image/SDL_image.h>
+#include <SDL3_ttf/SDL_ttf.h>
+#include <SDL3_mixer/SDL_mixer.h>
+#include <gubsy/runtime.hpp>
+#include <memory>
+#endif
+
 #include <cstdio>
 #include <string>
 #include <sys/stat.h>
@@ -79,14 +87,22 @@ bool start_display(Display& display, FILE* log) {
 #endif
 }
 
-bool paint(Display& display, float r, float g, float b) {
+bool paint(Display& display, float r, float g, float b
+#ifdef PHANTOMCRASH_NX_RUNTIME
+           , const char* capture = ""
+#endif
+) {
 #ifdef PHANTOMCRASH_NX_NVK
     FrameSetup setup;
     setup.clear[0] = r;
     setup.clear[1] = g;
     setup.clear[2] = b;
     const FrameDraws draws;
+#ifdef PHANTOMCRASH_NX_RUNTIME
+    return renderer_draw_frame(display.renderer, setup, draws, capture);
+#else
     return renderer_draw_frame(display.renderer, setup, draws, "");
+#endif
 #else
     display.clear_color(r, g, b, 1.0f);
     display.clear(0x00004000u);
@@ -115,6 +131,43 @@ int run(FILE* log) {
     // Start the existing audio device and worker; no media is requested.
     AudioPtr audio = init_audio(data_path);
     stage(log, "audio engine", static_cast<bool>(audio));
+#ifdef PHANTOMCRASH_NX_RUNTIME
+    const bool ttf_ready = stage(log, "SDL_ttf initialization", TTF_Init());
+    const bool mixer_ready = stage(log, "SDL_mixer initialization", MIX_Init());
+    if (mixer_ready) {
+        std::fprintf(log, "SDL_mixer decoders=%d\n", MIX_GetNumAudioDecoders());
+        for (int i = 0; i < MIX_GetNumAudioDecoders(); ++i)
+            std::fprintf(log, "decoder: %s\n", MIX_GetAudioDecoder(i));
+    }
+    const char* const runtime_path = "sdmc:/switch/OpeNXCrash/runtime-probe";
+    mkdir(runtime_path, 0755);
+    GubsyAppConfig config;
+    config.project_root = runtime_path;
+    config.data_root = std::string(runtime_path) + "/data";
+    config.apply_display_settings = false;
+    config.draw_fps_overlay = false;
+    std::fprintf(log, "Gubsy runtime initialization begin\n");
+    std::fflush(log);
+    auto runtime = std::make_unique<GubsyRuntime>();
+    const bool runtime_ready = stage(log, "Gubsy runtime", init_gubsy_runtime(*runtime, config));
+    struct stat data_stat{};
+    const bool data_ready = stage(log, "isolated runtime data directory",
+                                  stat(config.data_root.c_str(), &data_stat) == 0 &&
+                                  S_ISDIR(data_stat.st_mode));
+    std::fprintf(log, "Gubsy profiles=%zu data_root=%s\n",
+                 gubsy_get_binds_profiles(*runtime).size(), config.data_root.c_str());
+    const char* const capture_path = "sdmc:/switch/OpeNXCrash/runtime-capture.png";
+    std::remove(capture_path);
+    const bool captured = visual && paint(display, 0.05f, 0.42f, 0.11f, capture_path);
+    stage(log, "Vulkan capture to PNG", captured);
+    SDL_Surface* png = captured ? IMG_Load(capture_path) : nullptr;
+    const bool png_ready = stage(log, "PNG decode dimensions", png &&
+                                 png->w == display.renderer.width && png->h == display.renderer.height);
+    SDL_DestroySurface(png);
+    const bool runtime_ok = ttf_ready && mixer_ready && runtime_ready && data_ready && png_ready;
+#else
+    constexpr bool runtime_ok = true;
+#endif
     SDL_Gamepad* pad = nullptr;
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -128,6 +181,9 @@ int run(FILE* log) {
     while (!quit && SDL_GetTicks() - start < 30000) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+#ifdef PHANTOMCRASH_NX_RUNTIME
+            if (runtime_ready) gubsy_process_sdl_event(*runtime, event);
+#endif
             if (event.type == SDL_EVENT_QUIT) quit = true;
             if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
                 pad = SDL_OpenGamepad(event.gdevice.which);
@@ -146,7 +202,7 @@ int run(FILE* log) {
         }
         if (quit) break;
         if (audio) update_audio(*audio);
-        const bool ready = pack_ok && audio && audio->out.pulls.load() > 0;
+        const bool ready = runtime_ok && pack_ok && audio && audio->out.pulls.load() > 0;
         if (visual) {
             if (!paint(display, ready ? 0.05f : 0.55f, ready ? 0.42f : 0.08f, 0.11f)) {
                 stage(log, "SDL swap", false);
@@ -162,12 +218,17 @@ int run(FILE* log) {
         SDL_Delay(8);
     }
     const auto pulls = audio ? audio->out.pulls.load() : 0;
-    const bool ok = visual && presented && pack_ok && audio && pulls > 0;
+    const bool ok = runtime_ok && visual && presented && pack_ok && audio && pulls > 0;
     std::fprintf(log, "host result=%s frames=%u axis_events=%u button_events=%u audio_pulls=%llu\n",
                  ok ? "ready" : "incomplete", frames, axis_events, button_events,
                  (unsigned long long)pulls);
     std::fflush(log);
     if (pad) SDL_CloseGamepad(pad);
+#ifdef PHANTOMCRASH_NX_RUNTIME
+    runtime.reset();
+    if (mixer_ready) MIX_Quit();
+    if (ttf_ready) TTF_Quit();
+#endif
     audio.reset();
     packs.open.clear();
     pack_release(packs.core);
@@ -186,7 +247,9 @@ int run(FILE* log) {
 int main() {
     mkdir("sdmc:/switch", 0755);
     mkdir(root, 0755);
-#ifdef PHANTOMCRASH_NX_NVK
+#if defined(PHANTOMCRASH_NX_RUNTIME)
+    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/runtime-host.log", "w");
+#elif defined(PHANTOMCRASH_NX_NVK)
     FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/nvk-host.log", "w");
 #else
     FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/host.log", "w");
@@ -194,7 +257,11 @@ int main() {
     if (!log) return 1;
     std::setvbuf(log, nullptr, _IOLBF, 0);
 #ifdef PHANTOMCRASH_NX_NVK
+#ifdef PHANTOMCRASH_NX_RUNTIME
+    std::fprintf(log, "M4.2 native runtime host (not complete application)\n");
+#else
     std::fprintf(log, "M4.1 native Vulkan application host (not complete application)\n");
+#endif
     const Result mounted = romfsInit();
     if (R_FAILED(mounted)) {
         std::fprintf(log, "shader ROMFS mount failed: 0x%x\n", unsigned(mounted));

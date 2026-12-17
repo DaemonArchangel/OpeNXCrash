@@ -1,0 +1,17 @@
+diff --git a/src/project_paths.cpp b/src/project_paths.cpp
+--- a/src/project_paths.cpp
++++ b/src/project_paths.cpp
+@@ -12,6 +12,13 @@ namespace {
+ 
+ fs::path normalize_path(const fs::path& path) {
++#ifdef __SWITCH__
++    // libnx devoptab paths have a device prefix rather than a POSIX root.
++    // weakly_canonical may prepend the current working directory to them.
++    const auto name = path.generic_string();
++    if (name.find(":/") != std::string::npos)
++        return path.lexically_normal();
++#endif
+     std::error_code ec;
+     fs::path normalized = fs::weakly_canonical(path, ec);
+     if (!ec)
+         return normalized;

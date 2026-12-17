@@ -28,7 +28,7 @@ add_library(phantomcrash_renderer STATIC
     src/render/vk_sprite_pipeline.cpp
     src/render/vk_backdrop.cpp src/render/vk_stream.cpp src/perf_log.cpp)
 target_link_libraries(phantomcrash_renderer PUBLIC SDL3::SDL3 Vulkan::Vulkan)
-if(PHANTOMCRASH_NX_NVK)
+if(PHANTOMCRASH_NX_NVK AND NOT PHANTOMCRASH_NX_RUNTIME)
     # PNG screenshots need SDL3_image, which is not linked into the host yet.
     target_compile_definitions(phantomcrash_renderer PRIVATE PHANTOMCRASH_NX_NO_PNG_CAPTURE=1)
 else()

@@ -294,7 +294,7 @@ events and 608 audio callbacks; clean shutdown. Audio device opened as
 optional volume/music/reverb files were missing, and audio thread priority
 was ordinary. Hardware output device is proved, not media playback.
 
-## M4.1: existing renderer with static native Vulkan (CI in progress)
+## M4.1: existing renderer with static native Vulkan (hardware validated)
 
 Separate OpeNXCrash-nvk.nro target; the GL host remains unchanged.
 PHANTOMCRASH_NX_NVK selects the native Vulkan SDL3 backend and the existing
@@ -317,3 +317,29 @@ with an empty draw list and a status clear color, not game-specific content.
 The result is an application-platform integration step, not the full game
 frontend. Device, pack, audio and input paths must pass together before
 further boot work. Collect sdmc:/switch/OpeNXCrash/nvk-host.log.
+
+### M4.1 hardware sign-off (2026-12-17)
+
+NVK Vulkan 1.4.354 (Mesa 26.2.3, git-d4a00ea0ab), Tegra X1 GM20B,
+1280x720 FIFO, three swapchain images and one frame in flight. First present
+succeeded; 766 frames, 220 axis and 23 button events, 599 audio pulls, 408 indexed
+packs, clean shutdown. This validates the native Vulkan platform lifecycle,
+not gameplay throughput.
+
+## M4.2: static application runtime stack
+
+PHANTOMCRASH_NX_RUNTIME=ON adds pinned SDL3_image (PNG), SDL3_ttf
+(vendored FreeType, no complex shaping/emoji), SDL3_mixer (built-in WAV/Vorbis
+and related decoders) and the existing Gubsy runtime to the established NVK
+host. Gubsy receives a dedicated runtime-probe/data directory, separate from
+user data, and is not asked to create another window or audio device.
+The existing renderer's PNG readback path is enabled; one captured frame is
+decoded again and its dimensions checked. A failed runtime or PNG stage
+makes the overall host result incomplete. Optional codecs remain off.
+
+The new public workflow artifact is OpeNXCrash-runtime.nro. Use the same
+SD layout and full application memory, stock clocks, then press Plus to
+exit normally. Return runtime-host.log and, if present, runtime-capture.png.
+The previous M4.1 artifact remains a known-good fallback. No original assets
+are added by this milestone; it validates platform dependencies, not the
+complete application.

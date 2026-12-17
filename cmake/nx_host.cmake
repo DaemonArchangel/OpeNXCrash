@@ -23,6 +23,9 @@ set(SDL_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_RENDER_GPU OFF CACHE BOOL "" FORCE)
 set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(SDL3)
+if(PHANTOMCRASH_NX_RUNTIME)
+    include(cmake/nx_runtime.cmake)
+endif()
 
 add_executable(nx_host nx/host_main.cpp
     src/cook/pack.cpp src/cook/pack_library.cpp src/cook/cook_plan.cpp
@@ -39,11 +42,21 @@ if(PHANTOMCRASH_NX_NVK)
     target_compile_definitions(nx_host PRIVATE PHANTOMCRASH_NX_NVK=1)
     target_sources(nx_host PRIVATE nx/nvk_elf_compat.c)
     include(cmake/renderer.cmake)
+    set(nx_host_name OpeNXCrash-nvk)
+    set(nx_host_title "OpeNXCrash NVK Host")
+    set(nx_host_version 0.4.1)
+    if(PHANTOMCRASH_NX_RUNTIME)
+        target_compile_definitions(nx_host PRIVATE PHANTOMCRASH_NX_RUNTIME=1)
+        target_link_libraries(nx_host PRIVATE gubsy::engine)
+        set(nx_host_name OpeNXCrash-runtime)
+        set(nx_host_title "OpeNXCrash Runtime Host")
+        set(nx_host_version 0.4.2)
+    endif()
     add_custom_command(TARGET nx_host POST_BUILD
-        COMMAND nacptool --create "OpeNXCrash NVK Host" "DaemonArchangel" 0.4.1
-            "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-nvk.nacp"
-        COMMAND elf2nro $<TARGET_FILE:nx_host> "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-nvk.nro"
-            --nacp=${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-nvk.nacp
+        COMMAND nacptool --create "${nx_host_title}" "DaemonArchangel" "${nx_host_version}"
+            "${CMAKE_CURRENT_BINARY_DIR}/${nx_host_name}.nacp"
+        COMMAND elf2nro $<TARGET_FILE:nx_host> "${CMAKE_CURRENT_BINARY_DIR}/${nx_host_name}.nro"
+            --nacp=${CMAKE_CURRENT_BINARY_DIR}/${nx_host_name}.nacp
             --romfsdir=${CMAKE_CURRENT_BINARY_DIR}/romfs
         VERBATIM)
 else()

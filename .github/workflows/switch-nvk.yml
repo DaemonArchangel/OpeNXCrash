@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'CMakeLists.txt'
+      - 'cmake/nx_runtime.cmake'
+      - 'cmake/patches/gubsy-nx.patch'
       - 'cmake/nx_nvk.cmake'
       - 'cmake/nx_host.cmake'
       - 'cmake/patches/sdl3-nx-vulkan-only.patch'
@@ -103,17 +106,17 @@ jobs:
           test -s "$DEVKITPRO/portlibs/switch/lib/libexpat.a" || dkp-pacman -S --needed --noconfirm switch-libexpat
           test -s "$DEVKITPRO/portlibs/switch/lib/libzstd.a" || dkp-pacman -S --needed --noconfirm switch-libzstd
           test -s "$DEVKITPRO/portlibs/switch/lib/libz.a" || dkp-pacman -S --needed --noconfirm switch-zlib
-      - name: Build existing Vulkan renderer with native SDL3 host
+      - name: Build native runtime with existing Vulkan renderer
         run: |
           (cd sdk/nvk && sha256sum -c SHA256SUMS)
           cmake -S . -B build-nx-nvk -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
-            -DPHANTOMCRASH_NX_NVK=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
+            -DPHANTOMCRASH_NX_RUNTIME=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
           cmake --build build-nx-nvk --target nx_host --parallel 4
-          test -s build-nx-nvk/OpeNXCrash-nvk.nro
-          test "$(dd if=build-nx-nvk/OpeNXCrash-nvk.nro bs=1 skip=16 count=4 status=none)" = NRO0
+          test -s build-nx-nvk/OpeNXCrash-runtime.nro
+          test "$(dd if=build-nx-nvk/OpeNXCrash-runtime.nro bs=1 skip=16 count=4 status=none)" = NRO0
       - uses: actions/upload-artifact@v4
         with:
-          name: OpeNXCrash-nvk-host
-          path: build-nx-nvk/OpeNXCrash-nvk.nro
+          name: OpeNXCrash-runtime-host
+          path: build-nx-nvk/OpeNXCrash-runtime.nro
           if-no-files-found: error
           retention-days: 30
