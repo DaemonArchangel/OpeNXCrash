@@ -343,3 +343,9 @@ exit normally. Return runtime-host.log and, if present, runtime-capture.png.
 The previous M4.1 artifact remains a known-good fallback. No original assets
 are added by this milestone; it validates platform dependencies, not the
 complete application.
+
+The first runtime build exposed missing POSIX ifaddrs.h in the Horizon
+toolchain. On this offline host, HTTP mod downloads and room-server
+requests explicitly return unavailable, and local adapter discovery
+returns no interfaces. The desktop HTTP paths remain unchanged; no
+networking behavior is claimed to work on the Switch.

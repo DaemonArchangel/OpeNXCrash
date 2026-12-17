@@ -15,3 +15,133 @@ diff --git a/src/project_paths.cpp b/src/project_paths.cpp
      fs::path normalized = fs::weakly_canonical(path, ec);
      if (!ec)
          return normalized;
+--- a/src/mod_install.cpp
++++ b/src/mod_install.cpp
+@@ -18,7 +18,9 @@
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wformat-nonliteral"
+ #endif
++#ifndef __SWITCH__
+ #include <httplib/httplib.h>
++#endif
+ #if defined(__GNUC__)
+ #pragma GCC diagnostic pop
+ #endif
+@@ -139,6 +141,12 @@
+ bool fetch_mod_catalog(const std::string& server_url,
+                        std::vector<ModCatalogEntry>& out,
+                        std::string& err) {
++#ifdef __SWITCH__
++    (void)server_url;
++    out.clear();
++    err = "Mod server transport is unavailable on Horizon";
++    return false;
++#else
+     EndpointInfo endpoint;
+     if (!parse_http_endpoint(server_url, endpoint, err))
+         return false;
+@@ -206,12 +214,20 @@
+         err = e.what();
+         return false;
+     }
++#endif
+ }
+ 
+ bool install_mod_from_catalog(EngineState& engine,
+                               const std::string& server_url,
+                               const ModCatalogEntry& entry,
+                               std::string& err) {
++#ifdef __SWITCH__
++    (void)engine;
++    (void)server_url;
++    (void)entry;
++    err = "Mod server transport is unavailable on Horizon";
++    return false;
++#else
+     EndpointInfo endpoint;
+     if (!parse_http_endpoint(server_url, endpoint, err))
+         return false;
+@@ -260,6 +276,7 @@
+ 
+     refresh_runtime(engine, active);
+     return true;
++#endif
+ }
+ 
+ bool uninstall_mod(EngineState& engine, const ModCatalogEntry& entry, std::string& err) {
+--- a/src/room_matchmaking.cpp
++++ b/src/room_matchmaking.cpp
+@@ -9,7 +9,9 @@
+ #pragma GCC diagnostic push
+ #pragma GCC diagnostic ignored "-Wformat-nonliteral"
+ #endif
++#ifndef __SWITCH__
+ #include <httplib/httplib.h>
++#endif
+ #if defined(__GNUC__)
+ #pragma GCC diagnostic pop
+ #endif
+@@ -61,6 +63,13 @@
+                                         const std::string& path,
+                                         const nlohmann::json& body,
+                                         std::string& err) {
++#ifdef __SWITCH__
++    (void)server_url;
++    (void)path;
++    (void)body;
++    err = "Room server transport is unavailable on Horizon";
++    return std::nullopt;
++#else
+     EndpointInfo endpoint;
+     if (!parse_http_endpoint(server_url, endpoint, err))
+         return std::nullopt;
+@@ -83,11 +92,18 @@
+         err = e.what();
+         return std::nullopt;
+     }
++#endif
+ }
+ 
+ std::optional<nlohmann::json> get_json(const std::string& server_url,
+                                        const std::string& path,
+                                        std::string& err) {
++#ifdef __SWITCH__
++    (void)server_url;
++    (void)path;
++    err = "Room server transport is unavailable on Horizon";
++    return std::nullopt;
++#else
+     EndpointInfo endpoint;
+     if (!parse_http_endpoint(server_url, endpoint, err))
+         return std::nullopt;
+@@ -110,6 +126,7 @@
+         err = e.what();
+         return std::nullopt;
+     }
++#endif
+ }
+ 
+ std::string normalized_room_code(std::string room_code) {
+--- a/src/realnet/connection_plan.cpp
++++ b/src/realnet/connection_plan.cpp
+@@ -15,8 +15,10 @@
+ #include <ws2tcpip.h>
+ #include <iphlpapi.h>
+ #else
++#ifndef __SWITCH__
+ #include <ifaddrs.h>
+ #include <net/if.h>
++#endif
+ #include <netinet/in.h>
+ #include <arpa/inet.h>
+ #endif
+@@ -396,6 +398,9 @@
+         }
+     }
+     return info;
++#elif defined(__SWITCH__)
++    // Offline host: no interface discovery until the platform socket service is integrated.
++    return info;
+ #else
+     ifaddrs* interfaces = nullptr;
+     if (getifaddrs(&interfaces) != 0 || interfaces == nullptr)
