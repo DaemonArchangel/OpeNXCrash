@@ -64,3 +64,38 @@ MeshVertex now has an independent header with the unchanged 36-byte layout,
 allowing native model decoding without SDL headers. The POSIX desktop
 reader still uses mmap. A synthetic pack generated with the desktop writer
 was inspected successfully in a host build of the buffered backend.
+
+## M2 headless simulator (0.2.0)
+
+M1.2 passed on hardware on 2026-12-17. All 408 packs were present and valid;
+the secondary sweep read 593,117,216 bytes in 10.075 seconds, largest pack
+20,429,968 bytes. Zero model, motion, collision or texture layout failures.
+Core plus secondary: 5,569 textures, 227 model sets, 105 motion sets, eight
+collision grids. Controller and clean exit were logged.
+
+The next workflow builds the prior diagnostic and the upstream pc_sim as
+two NROs in one artifact. Use OpeNXCrash-sim.nro alongside the existing cooked/
+folder under sdmc:/switch/OpeNXCrash/. No extra disc files are required for
+the viewer-mode batch. Launch with full application memory at stock clocks.
+The console reports the log path, then stdout/stderr are redirected to
+sim.log and sim-error.log. The batch runs up to eight independent 600-step
+viewer cases with the existing engine and writes world hashes, rollback
+checks, timing statistics and individual result codes. It exits automatically.
+Hold + between cases to stop. Collect both logs even if a case fails.
+The previously tested OpeNXCrash.nro remains available for asset diagnostics.
+
+The CMake build uses the original pinned gfxp and gsexp dependencies,
+phantomcrash_world, and pc_sim. The Horizon pack library reads only the
+desktop-cooked packs, verifies plan hashes, and skips source freshness/
+recooking. The desktop freshness workflow remains in place. Whole-world
+timing copies use the heap to avoid excessive stack consumption. The
+existing simulation hash size guards remain enabled. Stage viewer cases
+use the existing program without changes to game rules or assets.
+
+Build with:
+    cmake -S . -B build-nx-sim -DCMAKE_TOOLCHAIN_FILE=nx/toolchain.cmake -DPHANTOMCRASH_NX_SIM=ON -DCMAKE_BUILD_TYPE=Release
+    cmake --build build-nx-sim --parallel 4
+
+The NRO is build-nx-sim/OpeNXCrash-sim.nro. No renderer or audio integration
+has been completed. Hardware timing, correctness and repeatability must
+be verified from the batch logs before drawing performance conclusions.

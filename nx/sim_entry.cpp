@@ -49,7 +49,7 @@ int main() {
         ++attempted;
         passed += result == 0;
     }
-    std::printf("Batch: %u/%u returned success (8 planned); see rollback counts above.\n", passed, attempted);
+    std::printf("Batch: %u/%u passed (8 planned); see rollback counts above.\n", passed, attempted);
     std::fflush(stdout);
     std::fflush(stderr);
     consoleExit(nullptr);

@@ -433,5 +433,9 @@ int main(int argc, char** argv) {
         print_times("hash", hash_us);
         print_times("copy and 8 re-run steps", resim_us);
     }
+#ifdef __SWITCH__
+    return rollback_misses ? 3 : 0;
+#else
     return 0;
+#endif
 }
