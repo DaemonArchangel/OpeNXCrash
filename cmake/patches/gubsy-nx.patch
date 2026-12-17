@@ -124,18 +124,48 @@ diff --git a/src/project_paths.cpp b/src/project_paths.cpp
  std::string normalized_room_code(std::string room_code) {
 --- a/src/realnet/connection_plan.cpp
 +++ b/src/realnet/connection_plan.cpp
-@@ -15,8 +15,10 @@
+@@ -14,7 +14,7 @@
+ #include <winsock2.h>
  #include <ws2tcpip.h>
  #include <iphlpapi.h>
- #else
-+#ifndef __SWITCH__
+-#else
++#elif !defined(__SWITCH__)
  #include <ifaddrs.h>
  #include <net/if.h>
-+#endif
  #include <netinet/in.h>
- #include <arpa/inet.h>
- #endif
-@@ -396,6 +398,9 @@
+@@ -71,6 +71,7 @@
+            static_cast<std::uint32_t>(address.octets[3]);
+ }
+ 
++#ifndef __SWITCH__
+ int ipv4_prefix_from_mask(const sockaddr* netmask) {
+     if (netmask == nullptr || netmask->sa_family != AF_INET)
+         return -1;
+@@ -109,6 +110,7 @@
+     }
+     return prefix;
+ }
++#endif
+ 
+ std::uint32_t ipv4_prefix_mask(int prefix) {
+     if (prefix <= 0)
+@@ -124,6 +126,7 @@
+     return (ipv4_to_u32(a) & mask) == (ipv4_to_u32(b) & mask);
+ }
+ 
++#ifndef __SWITCH__
+ std::string sockaddr_to_string(const sockaddr* address) {
+     if (address == nullptr)
+         return {};
+@@ -139,6 +142,7 @@
+     }
+     return {};
+ }
++#endif
+ 
+ AddressScope classify_ipv6_scope(const std::string& host) {
+     std::string lower;
+@@ -396,6 +400,9 @@
          }
      }
      return info;

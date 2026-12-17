@@ -93,6 +93,8 @@ jobs:
     needs: driver
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      CCACHE_MAXSIZE: 500M
     container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
     steps:
       - uses: actions/checkout@v4
@@ -100,20 +102,34 @@ jobs:
         with:
           name: open-source-nvk-sdk
           path: sdk/nvk
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: switch-nvk-ccache-v1-${{ github.sha }}
+          restore-keys: switch-nvk-ccache-v1-
       - name: Install build tools
         run: |
-          apt-get update && apt-get install -y cmake glslang-tools
+          apt-get update && apt-get install -y cmake glslang-tools ccache
           test -s "$DEVKITPRO/portlibs/switch/lib/libexpat.a" || dkp-pacman -S --needed --noconfirm switch-libexpat
           test -s "$DEVKITPRO/portlibs/switch/lib/libzstd.a" || dkp-pacman -S --needed --noconfirm switch-libzstd
           test -s "$DEVKITPRO/portlibs/switch/lib/libz.a" || dkp-pacman -S --needed --noconfirm switch-zlib
       - name: Build native runtime with existing Vulkan renderer
         run: |
+          export CCACHE_DIR="$PWD/.ccache"
           (cd sdk/nvk && sha256sum -c SHA256SUMS)
           cmake -S . -B build-nx-nvk -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DPHANTOMCRASH_NX_RUNTIME=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
           cmake --build build-nx-nvk --target nx_host --parallel 4
           test -s build-nx-nvk/OpeNXCrash-runtime.nro
           test "$(dd if=build-nx-nvk/OpeNXCrash-runtime.nro bs=1 skip=16 count=4 status=none)" = NRO0
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: switch-nvk-ccache-v1-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
           name: OpeNXCrash-runtime-host
