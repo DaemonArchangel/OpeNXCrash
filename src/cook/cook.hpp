@@ -26,7 +26,6 @@ struct CookReport {
     double seconds = 0;
 };
 
-std::string pack_path(const std::string& cooked_dir, const std::string& name);
 // a pack file made from this plan entry whose sources haven't changed
 bool pack_fresh(const CookOptions& options, const CookPlan& plan, const PackPlan& pack);
 

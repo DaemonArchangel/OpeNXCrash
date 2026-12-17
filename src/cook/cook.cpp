@@ -299,9 +299,6 @@ bool run_cook(const CookOptions& options, const CookPlan& plan, const CoreTables
 
 } // namespace
 
-std::string pack_path(const std::string& cooked_dir, const std::string& name) {
-    return cooked_dir + "/" + name + ".pack";
-}
 
 bool pack_fresh(const CookOptions& options, const CookPlan& whole, const PackPlan& plan) {
     Pack pack;

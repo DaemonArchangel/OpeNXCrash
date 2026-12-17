@@ -42,9 +42,6 @@
 #include <vector>
 
 // pc_sim never cooks: a pack the game hasn't cooked (or one stale against data/) is an error
-std::string pack_path(const std::string& cooked_dir, const std::string& name) {
-    return cooked_dir + "/" + name + ".pack";
-}
 bool cook_all(const CookOptions&, CookReport&, std::string& error) {
     error = "the core pack is missing or stale: run the game once to cook";
     return false;

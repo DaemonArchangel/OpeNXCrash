@@ -23,6 +23,8 @@ struct Pack {
     ~Pack();
 };
 
+std::string pack_path(const std::string& cooked_dir, const std::string& name);
+
 // reads and checks a pack file; false (with why) when missing, short or of another version
 bool pack_read(const std::string& path, Pack& pack, std::string& error);
 void pack_release(Pack& pack);

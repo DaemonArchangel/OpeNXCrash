@@ -11,6 +11,10 @@
 #include <unistd.h>
 #endif
 
+std::string pack_path(const std::string& cooked_dir, const std::string& name) {
+    return cooked_dir + "/" + name + ".pack";
+}
+
 Pack::~Pack() {
     pack_release(*this);
 }
