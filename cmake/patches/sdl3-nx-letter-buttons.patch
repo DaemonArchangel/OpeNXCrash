@@ -1,0 +1,40 @@
+--- a/src/joystick/switch/SDL_sysjoystick.c
++++ b/src/joystick/switch/SDL_sysjoystick.c
+@@ -126,5 +126,5 @@
+ // left single joycon mapping (start = left stick, select = minus)
+ static const HidNpadButton pad_mapping_left_joy[] = {
+-    HidNpadButton_Down, HidNpadButton_Left, HidNpadButton_Right, HidNpadButton_Up,
++    HidNpadButton_Left, HidNpadButton_Down, HidNpadButton_Up, HidNpadButton_Right,
+     BIT(31), BIT(31),
+     BIT(31), BIT(31),
+@@ -139,5 +139,5 @@
+ // right single joycon mapping (start = right stick, select = plus)
+ static const HidNpadButton pad_mapping_right_joy[] = {
+-    HidNpadButton_X, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_B,
++    HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y,
+     BIT(31), BIT(31),
+     BIT(31), BIT(31),
+@@ -495,22 +495,9 @@
+     // clang-format off
+     *out = (SDL_GamepadMapping){
+-#if 0
+-        /*
+-         * This is as they are physically.
+-         */
++        /* OpeNXCrash uses Xbox action letters, not face-button positions. */
+         .a             = {.kind = EMappingKind_Button, .target =   0},
+         .b             = {.kind = EMappingKind_Button, .target =   1},
+         .x             = {.kind = EMappingKind_Button, .target =   2},
+         .y             = {.kind = EMappingKind_Button, .target =   3},
+-#else
+-        /*
+-         * This is as they are when swapped, i.e. what everything else expects.
+-         * This also matches the behaviour of the old SDL2 port.
+-         */
+-        .a             = {.kind = EMappingKind_Button, .target =   1},
+-        .b             = {.kind = EMappingKind_Button, .target =   0},
+-        .x             = {.kind = EMappingKind_Button, .target =   3},
+-        .y             = {.kind = EMappingKind_Button, .target =   2},
+-#endif
+         .back          = {.kind = EMappingKind_Button, .target =  11},
+         .guide         = {.kind = EMappingKind_None,   .target = 255},

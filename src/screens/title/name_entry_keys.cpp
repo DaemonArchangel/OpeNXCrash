@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL.h>
 
+#ifndef __SWITCH__
 namespace {
 
 void utf8_put(std::string& out, std::uint32_t c) {
@@ -89,8 +90,16 @@ void type_text(FrontEnd& fe, Ui& ui, NameEntryScreen& n, const char* text) {
 }
 
 } // namespace
+#endif
 
 bool name_entry_event(FrontEnd& fe, Ui& ui, const SDL_Event& event) {
+#ifdef __SWITCH__
+    // The controller grid owns entry on Horizon; do not consume pad events.
+    (void)fe;
+    (void)ui;
+    (void)event;
+    return false;
+#else
     NameEntryScreen& n = fe.screen.name_entry;
     if (fe.state != app_name_entry || !fe.screen_alive || fe.screen.step != 2) {
         return false;
@@ -118,9 +127,15 @@ bool name_entry_event(FrontEnd& fe, Ui& ui, const SDL_Event& event) {
     }
     // a key that types is the name's (its text event follows), never a pad button
     return key >= 0x20 && key < 0x7f;
+#endif
 }
 
 void name_entry_text_input(FrontEnd& fe, bool on) {
+#ifdef __SWITCH__
+    // SDL_StartTextInput opens Horizon's blocking software keyboard.
+    (void)fe;
+    (void)on;
+#else
     SDL_Window* window = fe.pc ? fe.pc->window : nullptr;
     if (!window || SDL_TextInputActive(window) == on) {
         return;
@@ -130,4 +145,5 @@ void name_entry_text_input(FrontEnd& fe, bool on) {
     } else {
         SDL_StopTextInput(window);
     }
+#endif
 }

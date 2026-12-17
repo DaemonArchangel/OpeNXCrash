@@ -384,3 +384,28 @@ them on-device. The previous proven runtime NRO remains a fallback.
 CI creates OpeNXCrash-application.nro when compilation, linking and the
 NRO header check succeed. This does not establish a hardware boot until
 the application startup log confirms it.
+
+## M5.1 native input correction
+
+User hardware signoff for M5.0: title, new-game flow and name-entry state
+were reached on Switch. The supplied logs report 408 packs, 89 music
+tracks, 1280x720 and a 30 FPS menu sample. Gameplay performance remains
+unverified.
+
+The pinned SDL Switch driver's default mapping swaps A/B and X/Y to
+match positions. Apply the native letter-button patch before compiling
+SDL, so handheld, paired Joy-Con and Pro Controller inputs map A/B/X/Y
+to their respective Xbox action codes. A lone right Joy-Con follows
+its printed letters too; a lone left Joy-Con has no face letters and
+keeps its previous effective mapping. No gameplay bindings, D-pad,
+analogue axes, or clocks are changed. Desktop SDL is unaffected.
+
+Switch name entry no longer invokes SDL_StartTextInput or accepts
+desktop typed text events. The existing controller cursor and input
+handling remain active; the desktop text session is unchanged.
+The optional PC report panel remains unavailable on Switch.
+
+Hardware check: launch the application NRO, enter new game, navigate
+the existing name grid without an OS keyboard appearing, verify each
+face button by letter, complete name entry, and advance to the next
+screen. Preserve the application logs for any further blockers.
