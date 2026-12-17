@@ -3,7 +3,7 @@
 // and node tree. Positions are in the port frame; node angles are the exact ones the extractor
 // kept in the glTF node extras. Cooked from data/models/*.gltf (src/cook/read_gltf.cpp) into
 // packs, loaded from there.
-#include "render/renderer.hpp"
+#include "render/mesh_vertex.hpp"
 
 #include <cstdint>
 #include <string>

@@ -1,5 +1,6 @@
 #include "inspect.hpp"
 #include "decode.hpp"
+#include "bulk.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -16,7 +17,7 @@ static auto elapsed(Clock::time_point start) {
     return std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
 }
 
-static bool texture_layout(const PackEntry& e) {
+bool texture_layout(const PackEntry& e) {
     if (!e.width || !e.height || e.width > 16384 || e.height > 16384 || !e.levels ||
         e.levels > unsigned(std::bit_width(std::max(e.width, e.height))) ||
         e.format < TextureFormat::bc1 || e.format > TextureFormat::bc7) {
@@ -30,44 +31,24 @@ static bool texture_layout(const PackEntry& e) {
     return size == e.size;
 }
 
-static std::string scan(FILE* in) {
-    if (std::fseek(in, 0, SEEK_END) != 0) {
-        return "FAIL seek";
-    }
-    const long length = std::ftell(in);
-    if (length < static_cast<long>(sizeof(PackHeader)) || length > 16 * 1024 * 1024 ||
-        std::fseek(in, 0, SEEK_SET) != 0) {
-        return "FAIL core size or seek (16 MiB input limit)";
-    }
-    std::unique_ptr<std::uint8_t[]> data(new std::uint8_t[length]);
+static std::string scan(const char* path, FILE* detail, PackProgress progress) {
+    Pack pack;
+    std::string error;
     const auto start = Clock::now();
-    if (std::fread(data.get(), 1, length, in) != static_cast<std::size_t>(length)) {
-        return "FAIL incomplete core read";
+    if (!pack_read(path, pack, error)) {
+        return "FAIL " + error;
     }
-    std::string log = "SD read " + to_string(length) + " bytes in " + to_string(elapsed(start)) +
-                      " us\n";
-    PackHeader h;
-    std::memcpy(&h, data.get(), sizeof h);
-    const auto inside = [&](std::uint64_t at, std::uint64_t size) {
-        return at >= sizeof h && at <= h.file_size && size <= h.file_size - at;
-    };
-    if (h.magic != pack_magic || h.version != pack_version ||
-        h.file_size != static_cast<std::uint64_t>(length) || !h.strings_size ||
-        !inside(h.entries_at, std::uint64_t{h.entry_count} * sizeof(PackEntry)) ||
-        !inside(h.sources_at, std::uint64_t{h.source_count} * sizeof(PackSource)) ||
-        !inside(h.strings_at, h.strings_size)) {
-        return log + "FAIL PCPK header or tables, expected v" + to_string(pack_version);
-    }
+    const auto& h = *pack.header;
+    const auto* data = pack.bytes;
+    std::string log = "Core buffered read " + to_string(pack.size) + " bytes in " +
+                      to_string(elapsed(start)) + " us\n";
     const auto decode_start = Clock::now();
     PackEntry tables[4]{};
     unsigned counts[4]{};
     unsigned textures = 0, bad = 0;
     for (std::uint32_t i = 0; i < h.entry_count; ++i) {
         PackEntry e;
-        std::memcpy(&e, data.get() + h.entries_at + i * sizeof e, sizeof e);
-        if (!inside(e.at, e.size) || e.name >= h.strings_size) {
-            return log + "FAIL entry bounds " + to_string(i);
-        }
+        e = pack.entries[i];
         if (e.kind == PackKind::texture) {
             ++textures;
             bad += !texture_layout(e);
@@ -90,7 +71,7 @@ static std::string scan(FILE* in) {
             if (counts[slot] != 1) {
                 throw "missing or duplicate";
             }
-            const auto* first = data.get() + e.at;
+            const auto* first = data + e.at;
             if (kind == PackKind::plan && hash_bytes(first, e.size) != h.plan_hash) {
                 throw "plan hash mismatch";
             }
@@ -140,16 +121,22 @@ static std::string scan(FILE* in) {
                to_string(core.manifest.assets.size()) + ", unassigned " + to_string(unassigned) +
                ", unresolved " + to_string(unresolved) + "\n";
     }
-    return log + "Decoded storage estimate " + to_string(budget.used) + " bytes";
+    log += "Decoded storage estimate " + to_string(budget.used) + " bytes\n";
+    log += "Core " + inspect_payloads(pack, detail) + "\n";
+    if (detail) {
+        std::fprintf(detail, "%s", log.c_str());
+        std::fflush(detail);
+    }
+    if (plan && !core.plan.packs.empty()) {
+        const std::string full(path);
+        log += inspect_secondary(full.substr(0, full.find_last_of('/')), core.plan, detail, progress);
+    }
+    return log;
 }
 
-std::string inspect_core(const char* path) {
-    std::unique_ptr<FILE, int (*)(FILE*)> file(std::fopen(path, "rb"), std::fclose);
-    if (!file) {
-        return "FAIL cannot open core.pack";
-    }
+std::string inspect_core(const char* path, FILE* detail, PackProgress progress) {
     try {
-        return scan(file.get());
+        return scan(path, detail, progress);
     } catch (const std::bad_alloc&) {
         return "FAIL allocation";
     } catch (const char* why) {

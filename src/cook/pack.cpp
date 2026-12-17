@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <fstream>
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__)
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -16,22 +16,26 @@ Pack::~Pack() {
 }
 
 void pack_release(Pack& pack) {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__)
     if (pack.mapping) {
         munmap(pack.mapping, pack.size);
     }
 #endif
     pack.mapping = nullptr;
-    pack.owned.clear();
-    pack.owned.shrink_to_fit();
+    std::vector<std::uint8_t>().swap(pack.owned);
     pack.bytes = nullptr;
     pack.size = 0;
     pack.header = nullptr;
+    pack.entries = nullptr;
+    pack.sources = nullptr;
+    pack.strings = nullptr;
+    pack.name.clear();
+    pack.path.clear();
 }
 
 bool pack_read(const std::string& path, Pack& pack, std::string& error) {
     pack_release(pack);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__)
     // mapped: an entry's pages are read when first touched, so a big pack costs what's used
     const int fd = open(path.c_str(), O_RDONLY);
     struct stat info {};
@@ -58,9 +62,29 @@ bool pack_read(const std::string& path, Pack& pack, std::string& error) {
         error = "no pack " + path;
         return false;
     }
-    pack.owned.resize(static_cast<std::size_t>(in.tellg()));
-    in.seekg(0);
-    in.read(reinterpret_cast<char*>(pack.owned.data()), pack.owned.size());
+    const auto length = in.tellg();
+    if (length < static_cast<std::streamoff>(sizeof(PackHeader))) {
+        error = "invalid pack size " + path;
+        return false;
+    }
+#ifdef __SWITCH__
+    // this backend owns the entire buffer; keep a per-pack limit until residency is profiled
+    if (length > 128 * 1024 * 1024) {
+        error = "pack exceeds 128 MiB buffered read limit " + path;
+        return false;
+    }
+#endif
+    try {
+        pack.owned.resize(static_cast<std::size_t>(length));
+    } catch (const std::bad_alloc&) {
+        error = "pack allocation failed " + path;
+        return false;
+    }
+    if (!in.seekg(0) || !in.read(reinterpret_cast<char*>(pack.owned.data()), length)) {
+        error = "short pack read " + path;
+        pack_release(pack);
+        return false;
+    }
     pack.bytes = pack.owned.data();
     pack.size = pack.owned.size();
 #endif
@@ -71,6 +95,9 @@ bool pack_read(const std::string& path, Pack& pack, std::string& error) {
     };
     if (pack.size < sizeof(PackHeader) || header->magic != pack_magic ||
         header->version != pack_version || header->file_size != pack.size ||
+        header->entries_at < sizeof(PackHeader) ||
+        header->entries_at % alignof(PackEntry) ||
+        header->sources_at % alignof(PackSource) ||
         !inside(header->entries_at, std::uint64_t{header->entry_count} * sizeof(PackEntry)) ||
         !inside(header->sources_at, std::uint64_t{header->source_count} * sizeof(PackSource)) ||
         !inside(header->strings_at, header->strings_size) || header->strings_size == 0) {
@@ -82,8 +109,20 @@ bool pack_read(const std::string& path, Pack& pack, std::string& error) {
     pack.entries = reinterpret_cast<const PackEntry*>(pack.bytes + header->entries_at);
     pack.sources = reinterpret_cast<const PackSource*>(pack.bytes + header->sources_at);
     pack.strings = reinterpret_cast<const char*>(pack.bytes + header->strings_at);
+    const auto valid_string = [&](std::uint32_t offset) {
+        return offset < header->strings_size &&
+               std::memchr(pack.strings + offset, 0, header->strings_size - offset) != nullptr;
+    };
+    for (std::uint32_t i = 0; i < header->source_count; ++i) {
+        if (!valid_string(pack.sources[i].path)) {
+            error = "broken source string in " + path;
+            pack_release(pack);
+            return false;
+        }
+    }
     for (std::uint32_t i = 0; i < header->entry_count; ++i) {
-        if (!inside(pack.entries[i].at, pack.entries[i].size)) {
+        if (!inside(pack.entries[i].at, pack.entries[i].size) ||
+            !valid_string(pack.entries[i].name)) {
             error = "broken entry in " + path;
             pack_release(pack);
             return false;

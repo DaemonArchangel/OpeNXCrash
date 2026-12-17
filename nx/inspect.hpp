@@ -1,4 +1,7 @@
 #pragma once
+
+#include <cstdio>
 #include <string>
 
-std::string inspect_core(const char* path);
+using PackProgress = bool (*)(unsigned done, unsigned total);
+std::string inspect_core(const char* path, FILE* detail, PackProgress progress);
