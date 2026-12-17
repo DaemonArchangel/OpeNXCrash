@@ -1,5 +1,15 @@
 #include "input/pad_rumble.hpp"
 
+#ifdef __SWITCH__
+// Temporary Horizon policy: no native rumble or trigger rumble submissions.
+// Keep the saved vibration preference and the deterministic world events unchanged.
+void pad_rumble_events(PadRumble&, GubsyRuntime&, const World&) {}
+void pad_rumble_step(PadRumble&, GubsyRuntime&, bool) {}
+void pad_rumble_stop(PadRumble& rumble, GubsyRuntime&) {
+    rumble = PadRumble{};
+}
+#else
+
 #include "world/world.hpp"
 
 #include <SDL3/SDL.h>
@@ -173,3 +183,5 @@ void pad_rumble_stop(PadRumble& rumble, GubsyRuntime& runtime) {
         halt(rumble.seats[static_cast<std::size_t>(seat)], runtime, seat);
     }
 }
+
+#endif // __SWITCH__

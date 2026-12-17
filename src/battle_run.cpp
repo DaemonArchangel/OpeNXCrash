@@ -247,8 +247,17 @@ void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, P
     if (slot > 0 && slot < 6 && run.mech_rig[slot] != world.battle_state.slots[slot].rig) {
         std::string error;
         renderer_set_owner(renderer, render_owner_battle);
+#ifdef __SWITCH__
+        const std::uint64_t replacement_start = perf_now();
+#endif
         const bool loaded = load_scenery_fighter(scenery, renderer, packs, slot,
                                                  world.battle_state.slots[slot].rig, error);
+#ifdef __SWITCH__
+        std::fprintf(stderr, "perf replacement: slot=%d rig=%d load=%.2f ms %s\n", slot,
+                     world.battle_state.slots[slot].rig,
+                     static_cast<double>(perf_now() - replacement_start) * 1e-6,
+                     loaded ? "ok" : "failed");
+#endif
         renderer_set_owner(renderer, 0);
         if (loaded) {
             run.mech_rig[slot] = world.battle_state.slots[slot].rig;

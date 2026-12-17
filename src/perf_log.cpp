@@ -21,6 +21,12 @@ struct PerfLog {
     std::uint64_t frame[part_count] = {};
     std::uint64_t sums[part_count] = {};
     int frames = 0;
+#ifdef __SWITCH__
+    // Snapshot the slowest actual busy frame, not an average of unrelated work.
+    std::uint64_t worst_busy = 0;
+    std::uint64_t worst_parts[part_count] = {};
+    int over_50ms = 0, over_100ms = 0;
+#endif
     std::vector<float> intervals; // ms between frame starts
     std::vector<float> work;      // ms of a frame not blocked on the GPU or the swapchain
     double work_sum = 0;          // their sum, for the time no part names
@@ -113,6 +119,23 @@ void say(PerfLog& log, std::uint64_t now) {
             ms_a_frame(log, PerfPart::uploads), gpu, log.pipelines,
             static_cast<double>(log.pipeline_ns) * 1e-6, log.sets, log.uploads,
             static_cast<double>(log.upload_bytes) / 1024.0, log.swapchain.c_str());
+#ifdef __SWITCH__
+    if (log.over_50ms) {
+        const auto ms = [&](PerfPart part) {
+            return static_cast<double>(log.worst_parts[static_cast<int>(part)]) * 1e-6;
+        };
+        SDL_Log("perf hitch: frames >50ms=%d >100ms=%d; worst busy %.2f ms: "
+                "steps %.2f (world %.2f) menus %.2f hud %.2f ui %.2f scene %.2f "
+                "record %.2f present %.2f fence %.2f acquire %.2f uploads %.2f",
+                log.over_50ms, log.over_100ms, static_cast<double>(log.worst_busy) * 1e-6,
+                ms(PerfPart::step), ms(PerfPart::world), ms(PerfPart::menus),
+                ms(PerfPart::hud), ms(PerfPart::ui), ms(PerfPart::scene), ms(PerfPart::record),
+                ms(PerfPart::present), ms(PerfPart::fence), ms(PerfPart::acquire),
+                ms(PerfPart::uploads));
+    }
+    log.worst_busy = 0;
+    log.over_50ms = log.over_100ms = 0;
+#endif
     // the next window
     std::fill(std::begin(log.sums), std::end(log.sums), 0);
     std::fill(std::begin(log.gpu_sums), std::end(log.gpu_sums), 0.0);
@@ -142,6 +165,9 @@ void perf_load(const char* what, std::uint64_t start) {
 
 void perf_world_step(std::uint64_t ns) {
     keep(perf_log().steps, static_cast<float>(ns) * 1e-3f);
+#ifdef __SWITCH__
+    perf_add(PerfPart::world, ns); // nested in the whole battle step
+#endif
 }
 
 void perf_gpu(const float (&ms)[static_cast<int>(GpuPass::count)]) {
@@ -202,6 +228,18 @@ void perf_frame_end(std::uint64_t frame_start) {
                                   log.frame[static_cast<int>(PerfPart::acquire)] +
                                   log.frame[static_cast<int>(PerfPart::capture)];
     const std::uint64_t busy = now - frame_start;
+#ifdef __SWITCH__
+    if (busy > 50'000'000) {
+        ++log.over_50ms;
+        if (busy > 100'000'000) {
+            ++log.over_100ms;
+        }
+        if (busy > log.worst_busy) {
+            log.worst_busy = busy;
+            std::copy(std::begin(log.frame), std::end(log.frame), log.worst_parts);
+        }
+    }
+#endif
     keep(log.work, static_cast<float>(busy - std::min(busy, blocked)) * 1e-6f);
     log.work_sum += static_cast<double>(busy - std::min(busy, blocked)) * 1e-6;
     for (int i = 0; i < part_count; ++i) {

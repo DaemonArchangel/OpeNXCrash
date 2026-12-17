@@ -446,3 +446,32 @@ Hardware: move the left stick in four directions and diagonals in a
 live fight, verify the right stick and all buttons, visit options and
 pause screens, and check the new 16:9 UI. Send application-error.log
 even if it works, for the native stick peak counters.
+
+## M5.3 rumble-off and hitch isolation
+
+M5.2 hardware feedback: the user reports good gameplay and successful
+widescreen stretching. The native stick diagnostics show both axes
+reaching full signed positive range (32767 raw and routed). No input
+or renderer changes are needed for this follow-up.
+
+Disable all platform rumble in the Horizon application, including
+trigger rumble, for now. Do not submit SDL rumble calls or advance the
+presentation rumble tables on this target. The original saved vibration
+preference stays untouched; it has no effect while this temporary gate
+is active. Desktop behavior, in-game configuration and the deterministic
+simulation are unchanged.
+
+M5.2 busy CPU medians in live battle were about 14–17 ms, GPU medians
+about 9–10 ms, and occasional CPU tails about 380–420 ms. This is not
+evidence for a sustained GPU bottleneck. Replacement fighter visuals are
+synchronously read/uploaded inside battle_run_step while the original
+game loaded them asynchronously. The slow samples coincide with elevated
+whole-step averages, so replacement streaming is a strong lead, not a
+proven cause. Log every replacement load duration and the breakdown of
+the worst busy frame in each existing ten-second perf window; also count
+busy frames over 50/100 ms. No clock, frame pacing, rendering or resource
+lifetime changes in this comparison build.
+
+Hardware check: vibration must be absent even when hit with the saved
+option enabled; repeat a comparable fight and send both app logs, paying
+attention to replacement arrival and frame-time spikes.
