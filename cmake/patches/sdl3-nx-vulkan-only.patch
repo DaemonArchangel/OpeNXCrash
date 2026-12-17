@@ -1,0 +1,174 @@
+diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvideo.c
+--- a/src/video/switch/SDL_switchvideo.c
++++ b/src/video/switch/SDL_switchvideo.c
+@@ -163,6 +163,7 @@
+     device->Vulkan_DestroySurface = SWITCH_Vulkan_DestroySurface;
+ #endif
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
+     device->GL_LoadLibrary = SWITCH_GLES_LoadLibrary;
+     device->GL_GetProcAddress = SWITCH_GLES_GetProcAddress;
+     device->GL_UnloadLibrary = SWITCH_GLES_UnloadLibrary;
+@@ -173,6 +174,7 @@
+     device->GL_SwapWindow = SWITCH_GLES_SwapWindow;
+     device->GL_DestroyContext = SWITCH_GLES_DestroyContext;
+     device->GL_DefaultProfileConfig = SWITCH_GLES_DefaultProfileConfig;
++#endif
+ 
+     device->StartTextInput = SWITCH_StartTextInput;
+     device->StopTextInput = SWITCH_StopTextInput;
+@@ -239,12 +241,14 @@
+ 
+ void SWITCH_VideoQuit(SDL_VideoDevice *_this)
+ {
++#ifdef SDL_VIDEO_OPENGL_EGL
+     // this should not be needed if user code is right (SDL_GL_LoadLibrary/SDL_GL_UnloadLibrary calls match)
+     // this (user) error doesn't have the same effect on switch thought, as the driver needs to be unloaded (crash)
+     if (_this->gl_config.driver_loaded > 0) {
+         SWITCH_GLES_UnloadLibrary(_this);
+         _this->gl_config.driver_loaded = 0;
+     }
++#endif
+ 
+     // exit touch
+     SWITCH_QuitTouch();
+@@ -293,6 +297,7 @@
+         return true;
+     }
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
+     SDL_WindowData *data = (SDL_WindowData *)switch_window->internal;
+     SDL_GLContext ctx = SDL_GL_GetCurrentContext();
+     NWindow *nWindow = nwindowGetDefault();
+@@ -304,6 +309,7 @@
+         data->egl_surface = SDL_EGL_CreateSurface(_this, switch_window, nWindow);
+         SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
+     }
++#endif
+ 
+     return true;
+ }
+@@ -321,10 +327,12 @@
+     // Only an OpenGL window takes the screen with an EGL surface, as on the
+     // desktop: an SDL_GPU window leaves it to the GPU's swapchain (deko3d or
+     // Vulkan), which configures the window's buffers itself.
++#ifdef SDL_VIDEO_OPENGL_EGL
+     const bool opengl = (window->flags & SDL_WINDOW_OPENGL) && !(window->flags & SDL_WINDOW_VULKAN);
+     if (opengl && !_this->egl_data) {
+         return SDL_SetError("EGL not initialized");
+     }
++#endif
+ 
+     window_data = (SDL_WindowData *)SDL_calloc(1, sizeof(SDL_WindowData));
+     if (window_data == NULL) {
+@@ -338,11 +346,14 @@
+         return SDL_SetError("Could not set NWindow dimensions: 0x%x", rc);
+     }
+ 
++#ifdef SDL_VIDEO_OPENGL_EGL
+     if (!opengl) {
+         window_data->egl_surface = EGL_NO_SURFACE;
+     } else if ((window_data->egl_surface = SDL_EGL_CreateSurface(_this, window, nWindow)) == EGL_NO_SURFACE) {
++        SDL_free(window_data);
+         return SDL_SetError("Could not create GLES window surface");
+     }
++#endif
+ 
+     /* Setup driver data for this window */
+     window->internal = window_data;
+@@ -365,10 +376,12 @@
+ 
+     if (window == switch_window) {
+         if (data != NULL) {
++#ifdef SDL_VIDEO_OPENGL_EGL
+             if (data->egl_surface != EGL_NO_SURFACE) {
+                 SDL_EGL_MakeCurrent(_this, NULL, NULL);
+                 SDL_EGL_DestroySurface(_this, data->egl_surface);
+             }
++#endif
+ 
+             SDL_free(window->internal);
+             window->internal = NULL;
+@@ -393,6 +406,7 @@
+ 
+ static void SWITCH_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
+ {
++#ifdef SDL_VIDEO_OPENGL_EGL
+     u32 w = 0, h = 0;
+     SDL_WindowData *data = (SDL_WindowData *)window->internal;
+     SDL_GLContext ctx = SDL_GL_GetCurrentContext();
+@@ -407,6 +421,11 @@
+             SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
+         }
+     }
++#else
++    // The Vulkan swapchain owns the buffer queue; do not resize it behind WSI.
++    (void)_this;
++    (void)window;
++#endif
+ }
+ 
+ static void SWITCH_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
+diff --git a/src/video/switch/SDL_switchvideo.h b/src/video/switch/SDL_switchvideo.h
+--- a/src/video/switch/SDL_switchvideo.h
++++ b/src/video/switch/SDL_switchvideo.h
+@@ -27,11 +27,18 @@
+ 
+ #include <switch.h>
+ 
++#include "../SDL_sysvideo.h"
++#ifdef SDL_VIDEO_OPENGL_EGL
+ #include "../SDL_egl_c.h"
++#endif
+ 
+ typedef struct SDL_WindowData
+ {
++#ifdef SDL_VIDEO_OPENGL_EGL
+     EGLSurface egl_surface;
++#else
++    bool reserved;
++#endif
+ } SDL_WindowData;
+ 
+ #endif /* SDL_VIDEO_DRIVER_SWITCH */
+diff --git a/src/video/switch/SDL_switchopengles.c b/src/video/switch/SDL_switchopengles.c
+--- a/src/video/switch/SDL_switchopengles.c
++++ b/src/video/switch/SDL_switchopengles.c
+@@ -22,7 +22,7 @@
+ #include "SDL_internal.h"
+ #include "../../SDL_log_c.h"
+ 
+-#if SDL_VIDEO_DRIVER_SWITCH
++#if SDL_VIDEO_DRIVER_SWITCH && defined(SDL_VIDEO_OPENGL_EGL)
+ 
+ #include "SDL_switchopengles.h"
+ #include "SDL_switchvideo.h"
+diff --git a/src/video/switch/SDL_switchvulkan.c b/src/video/switch/SDL_switchvulkan.c
+--- a/src/video/switch/SDL_switchvulkan.c
++++ b/src/video/switch/SDL_switchvulkan.c
+@@ -67,7 +67,11 @@
+ bool SWITCH_Vulkan_CreateSurface(SDL_VideoDevice *_this, SDL_Window *window, VkInstance instance,
+                                  const struct VkAllocationCallbacks *allocator, VkSurfaceKHR *surface)
+ {
++#ifdef SDL_VIDEO_OPENGL_EGL
+     SDL_WindowData *data = window->internal;
++#else
++    (void)window;
++#endif
+     PFN_vkGetInstanceProcAddr getProcAddr = (PFN_vkGetInstanceProcAddr)_this->vulkan_config.vkGetInstanceProcAddr;
+     if (!getProcAddr) {
+         return SDL_SetError("Vulkan is not loaded");
+@@ -80,11 +84,13 @@
+ 
+     // The swapchain needs the window's buffer queue to itself: a GL surface
+     // made for this window (SDL_GPU claims plain windows) has to go first.
++#ifdef SDL_VIDEO_OPENGL_EGL
+     if (data && data->egl_surface != EGL_NO_SURFACE) {
+         SDL_EGL_MakeCurrent(_this, NULL, NULL);
+         SDL_EGL_DestroySurface(_this, data->egl_surface);
+         data->egl_surface = EGL_NO_SURFACE;
+     }
++#endif
+ 
+     VkViSurfaceCreateInfoNN createInfo;
+     SDL_zero(createInfo);

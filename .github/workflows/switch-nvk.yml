@@ -1,0 +1,117 @@
+name: Switch NVK application host
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'cmake/nx_nvk.cmake'
+      - 'cmake/nx_host.cmake'
+      - 'cmake/patches/sdl3-nx-vulkan-only.patch'
+      - 'cmake/renderer.cmake'
+      - 'src/render/vk_*.cpp'
+      - 'nx/host_main.cpp'
+      - 'nx/nvk_elf_compat.c'
+      - '.github/workflows/switch-nvk.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Restore previously verified SDK cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: sdk/nvk
+          key: switch-nvk-armacham-260298b9a6f575bf025cd2908f596d4aa8717b72-v1
+      - name: Attempt reuse of public Armacham driver build
+        id: reuse
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          repository: DaemonArchangel/armacham-nx
+          run-id: 49583684623
+          name: armacham-nvk-sdk-260298b9a6f575bf025cd2908f596d4aa8717b72
+          github-token: ${{ github.token }}
+          path: sdk/nvk
+      - name: Fetch generic driver recipe only
+        if: steps.cache.outputs.cache-hit != 'true' && steps.reuse.outcome != 'success'
+        uses: actions/checkout@v4
+        with:
+          repository: DaemonArchangel/armacham-nx
+          ref: 260298b9a6f575bf025cd2908f596d4aa8717b72
+          path: driver-recipe
+          persist-credentials: false
+          sparse-checkout: |
+            tools/switch/prepare-mesa.py
+            tools/switch/stage-mesa-archive.py
+            patches/mesa-switch
+          sparse-checkout-cone-mode: false
+      - name: Rebuild the pinned NVK driver from source
+        if: steps.cache.outputs.cache-hit != 'true' && steps.reuse.outcome != 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 driver-recipe/tools/switch/prepare-mesa.py
+          docker build -f driver-recipe/third_party/mesa-switch/Docker.rust -t devkitpro-mesa-rust-aarch64 driver-recipe/third_party/mesa-switch
+          (cd driver-recipe/third_party/mesa-switch && bash build-switch-p8.sh)
+          mkdir -p sdk/nvk/lib
+          docker run --rm -v "$PWD:/project" -w /project devkitpro-mesa-rust-aarch64 bash -euo pipefail -c '
+            python3 driver-recipe/tools/switch/stage-mesa-archive.py \
+              driver-recipe/third_party/mesa-switch/builddir-switch/src/nouveau/vulkan/libvulkan.a \
+              sdk/nvk/lib/libvulkan.a \
+              --ranlib /opt/devkitpro/devkitA64/bin/aarch64-none-elf-ranlib
+            cp driver-recipe/third_party/mesa-switch/builddir-switch/src/nouveau/compiler/libnak_rs.a sdk/nvk/lib/
+            cp driver-recipe/third_party/mesa-switch/armacham-provenance.json sdk/nvk/
+            { rustc --version --verbose; cargo --version; meson --version; /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc --version; } > sdk/nvk/toolchain.txt
+            cd sdk/nvk
+            sha256sum lib/libvulkan.a lib/libnak_rs.a > SHA256SUMS
+          '
+          sudo chown -R "$(id -u):$(id -g)" sdk/nvk
+      - name: Verify driver archives
+        working-directory: sdk/nvk
+        run: |
+          sha256sum -c SHA256SUMS
+          test -s lib/libvulkan.a
+          test -s lib/libnak_rs.a
+          cat armacham-provenance.json toolchain.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: open-source-nvk-sdk
+          path: sdk/nvk/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Remove driver build container
+        if: always()
+        run: docker rm -f mesa-switch-build || true
+  host:
+    needs: driver
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: open-source-nvk-sdk
+          path: sdk/nvk
+      - name: Install build tools
+        run: |
+          apt-get update && apt-get install -y cmake glslang-tools
+          dkp-pacman -S --needed --noconfirm switch-expat switch-zstd switch-zlib
+      - name: Build existing Vulkan renderer with native SDL3 host
+        run: |
+          (cd sdk/nvk && sha256sum -c SHA256SUMS)
+          cmake -S . -B build-nx-nvk -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
+            -DPHANTOMCRASH_NX_NVK=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-nx-nvk --target nx_host --parallel 4
+          test -s build-nx-nvk/OpeNXCrash-nvk.nro
+          test "$(dd if=build-nx-nvk/OpeNXCrash-nvk.nro bs=1 skip=16 count=4 status=none)" = NRO0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpeNXCrash-nvk-host
+          path: build-nx-nvk/OpeNXCrash-nvk.nro
+          if-no-files-found: error
+          retention-days: 30

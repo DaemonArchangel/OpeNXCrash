@@ -49,8 +49,14 @@ set(phantomcrash_patches "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches")
 set(phantomcrash_apply -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_patch.cmake")
 if(PHANTOMCRASH_NX_HOST)
     # SDL 3.4.18 with a public libnx homebrew backend. Desktop builds keep the upstream pin.
-    FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
-        GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217)
+    if(PHANTOMCRASH_NX_NVK)
+        FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
+            GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217
+            PATCH_COMMAND "${CMAKE_COMMAND}" "-DPATCH=${phantomcrash_patches}/sdl3-nx-vulkan-only.patch" ${phantomcrash_apply})
+    else()
+        FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
+            GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217)
+    endif()
 else()
     FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
         GIT_TAG 829a65d769d935c4852f8159e964312c0957260a)

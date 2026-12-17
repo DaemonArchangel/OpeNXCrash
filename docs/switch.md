@@ -257,7 +257,7 @@ not a full-game benchmark. Existing Vulkan and simulation code is unchanged.
 - Pack scan: 407/407 secondary packs, no failures, 593,117,216 bytes read in 18,106 ms.
 - Existing simulator: 8/8 cases passed.
 
-## M4.0: native application host (pending hardware validation)
+## M4.0: native application host (hardware validated)
 
 The desktop entry point depends on SDL3, Gubsy and a Vulkan renderer. Upstream SDL3's
 pinned desktop revision does not contain a public libnx backend; devkitPro's portlibs
@@ -283,3 +283,37 @@ renderer against its API, and then resolve the remaining Gubsy SDL3 add-on
 dependencies and desktop-only services. The SDL fork already offers an opt-in
 static Vulkan path; its current library name and dependencies must be reconciled
 with the selected NVK build. Keep the verified EGL reference separately available.
+
+
+### M4.0 hardware sign-off (2026-12-17)
+
+Hardware log: native SDL 3.4.18 video and gamepad init, GL context and
+presentation, 408 indexed packs, 390 frames, 397 axis events, 38 button
+events and 608 audio callbacks; clean shutdown. Audio device opened as
+48 kHz stereo, 1024-frame device buffer. No sound was requested; the
+optional volume/music/reverb files were missing, and audio thread priority
+was ordinary. Hardware output device is proved, not media playback.
+
+## M4.1: existing renderer with static native Vulkan (CI in progress)
+
+Separate OpeNXCrash-nvk.nro target; the GL host remains unchanged.
+PHANTOMCRASH_NX_NVK selects the native Vulkan SDL3 backend and the existing
+Vulkan renderer (no desktop loader). The SDL patch guards EGL-only code
+so that the older Mesa GL and native NVK driver archives are not linked
+in the same process. Existing shader source is built for Vulkan 1.1 and
+packaged into the NRO ROMFS. PNG capture is disabled for this host only
+until SDL3_image is available. Native startup logs each Vulkan phase.
+
+Driver provenance: Armacham-NX public generic SDK build recipe at commit
+260298b9a6f575bf025cd2908f596d4aa8717b72, Mesa base
+d4a00ea0ab3f59afb967cc5d779e4263d237bd77, eight pinned patches and
+devkitPro base image digest pinned by the recipe. The public workflow
+first attempts reusing the verified driver archives, falling back to
+the source build if cross-repository artifact access is unavailable.
+SHA256 checks precede linking. No game content from Armacham is used.
+
+The host calls the existing renderer's initialization and frame submission
+with an empty draw list and a status clear color, not game-specific content.
+The result is an application-platform integration step, not the full game
+frontend. Device, pack, audio and input paths must pass together before
+further boot work. Collect sdmc:/switch/OpeNXCrash/nvk-host.log.

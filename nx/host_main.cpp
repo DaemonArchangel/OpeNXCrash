@@ -7,6 +7,9 @@
 
 #include "audio/audio_state.hpp"
 #include "cook/pack_library.hpp"
+#ifdef PHANTOMCRASH_NX_NVK
+#include "render/renderer.hpp"
+#endif
 
 #include <cstdio>
 #include <string>
@@ -33,14 +36,32 @@ bool stage(FILE* file, const char* name, bool ok) {
 
 struct Display {
     SDL_Window* window = nullptr;
+#ifdef PHANTOMCRASH_NX_NVK
+    Renderer renderer;
+#else
     SDL_GLContext context = nullptr;
     using ClearColor = void (*)(float, float, float, float);
     using Clear = void (*)(unsigned);
     ClearColor clear_color = nullptr;
     Clear clear = nullptr;
+#endif
 };
 
 bool start_display(Display& display, FILE* log) {
+#ifdef PHANTOMCRASH_NX_NVK
+    display.window = SDL_CreateWindow("OpeNXCrash NVK Host", 1280, 720, SDL_WINDOW_VULKAN);
+    if (!stage(log, "SDL Vulkan window", display.window != nullptr)) return false;
+    std::fprintf(log, "existing renderer initialization begin\n");
+    std::fflush(log);
+    std::string error;
+    if (!renderer_init(display.renderer, display.window, error)) {
+        std::fprintf(log, "renderer initialization failed: %s\n", error.c_str());
+        return false;
+    }
+    std::fprintf(log, "existing renderer: OK device=%s extent=%dx%d\n",
+                 display.renderer.device.c_str(), display.renderer.width, display.renderer.height);
+    return true;
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -55,12 +76,22 @@ bool start_display(Display& display, FILE* log) {
     const bool interval = SDL_GL_SetSwapInterval(2);
     std::fprintf(log, "swap interval 2 %s\n", interval ? "accepted" : "unavailable");
     return true;
+#endif
 }
 
 bool paint(Display& display, float r, float g, float b) {
+#ifdef PHANTOMCRASH_NX_NVK
+    FrameSetup setup;
+    setup.clear[0] = r;
+    setup.clear[1] = g;
+    setup.clear[2] = b;
+    const FrameDraws draws;
+    return renderer_draw_frame(display.renderer, setup, draws, "");
+#else
     display.clear_color(r, g, b, 1.0f);
     display.clear(0x00004000u);
     return SDL_GL_SwapWindow(display.window);
+#endif
 }
 
 int run(FILE* log) {
@@ -140,7 +171,11 @@ int run(FILE* log) {
     audio.reset();
     packs.open.clear();
     pack_release(packs.core);
+#ifdef PHANTOMCRASH_NX_NVK
+    renderer_shutdown(display.renderer);
+#else
     if (display.context) SDL_GL_DestroyContext(display.context);
+#endif
     if (display.window) SDL_DestroyWindow(display.window);
     SDL_Quit();
     std::fprintf(log, "shutdown complete\n");
@@ -151,13 +186,31 @@ int run(FILE* log) {
 int main() {
     mkdir("sdmc:/switch", 0755);
     mkdir(root, 0755);
+#ifdef PHANTOMCRASH_NX_NVK
+    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/nvk-host.log", "w");
+#else
     FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/host.log", "w");
+#endif
     if (!log) return 1;
     std::setvbuf(log, nullptr, _IOLBF, 0);
+#ifdef PHANTOMCRASH_NX_NVK
+    std::fprintf(log, "M4.1 native Vulkan application host (not complete application)\n");
+    const Result mounted = romfsInit();
+    if (R_FAILED(mounted)) {
+        std::fprintf(log, "shader ROMFS mount failed: 0x%x\n", unsigned(mounted));
+        std::fclose(log);
+        return 1;
+    }
+    std::fprintf(log, "shader ROMFS mounted\n");
+#else
     std::fprintf(log, "M4.0 native SDL3 host (not complete application)\n");
+#endif
     SDL_SetLogOutputFunction(write_log, log);
     const int status = run(log);
     SDL_SetLogOutputFunction(nullptr, nullptr);
+#ifdef PHANTOMCRASH_NX_NVK
+    romfsExit();
+#endif
     std::fclose(log);
     return status;
 }

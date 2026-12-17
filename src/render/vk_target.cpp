@@ -2,7 +2,9 @@
 
 #include "perf_log.hpp"
 
+#ifndef PHANTOMCRASH_NX_NO_PNG_CAPTURE
 #include <SDL3_image/SDL_image.h>
+#endif
 #include <algorithm>
 
 namespace {
@@ -344,6 +346,11 @@ void renderer_set_options(Renderer& renderer, const RenderOptions& options) {
 
 // the output's pixels to a PNG (it waits for the frame)
 bool vk_save_capture(RendererState& vk, const std::string& path) {
+#ifdef PHANTOMCRASH_NX_NO_PNG_CAPTURE
+    (void)vk;
+    (void)path;
+    return SDL_SetError("PNG capture is not enabled in the native host");
+#else
     const VkDeviceSize size = static_cast<VkDeviceSize>(vk.output.width) * vk.output.height * 4;
     GpuBuffer readback;
     if (!vk_create_mapped_buffer(vk, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, readback)) {
@@ -372,4 +379,5 @@ bool vk_save_capture(RendererState& vk, const std::string& path) {
     }
     vk_destroy_buffer(vk, readback);
     return ok;
+#endif
 }

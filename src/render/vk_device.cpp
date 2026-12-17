@@ -250,7 +250,12 @@ void vulkan_failure_box(const std::string& reason, SDL_Window* window) {
         "OpenPCrash draws with Vulkan, and it couldn't start here: " + reason +
         ".\n\nVulkan comes with your graphics card's driver. Install the latest driver from the "
         "card's maker (NVIDIA, AMD or Intel), then start OpenPCrash again.";
+#ifdef __SWITCH__
+    (void)window;
+    (void)text;
+#else
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenPCrash", text.c_str(), window);
+#endif
 }
 
 bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
@@ -265,6 +270,12 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
     app.apiVersion = VK_API_VERSION_1_1;
     Uint32 extension_count = 0;
     const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
+    if (!extensions || extension_count == 0) {
+        error = SDL_GetError();
+        if (error.empty()) error = "SDL did not provide surface extensions";
+        return false;
+    }
+    SDL_Log("render: creating Vulkan instance (%u extensions)", unsigned(extension_count));
     VkInstanceCreateInfo instance{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
     instance.pApplicationInfo = &app;
     instance.enabledExtensionCount = extension_count;
@@ -274,8 +285,12 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
         instance.enabledLayerCount = 1;
         instance.ppEnabledLayerNames = &validation;
     }
-    if (!vk_check(vkCreateInstance(&instance, nullptr, &vk.instance), "create instance") ||
-        !SDL_Vulkan_CreateSurface(window, vk.instance, nullptr, &vk.surface)) {
+    if (!vk_check(vkCreateInstance(&instance, nullptr, &vk.instance), "create instance")) {
+        error = SDL_GetError();
+        return false;
+    }
+    SDL_Log("render: creating Vulkan surface");
+    if (!SDL_Vulkan_CreateSurface(window, vk.instance, nullptr, &vk.surface)) {
         error = SDL_GetError();
         return false;
     }
@@ -285,9 +300,17 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
     // (RADV or llvmpipe, for measuring one beside the other)
     const char* wanted = SDL_getenv("PHANTOMCRASH_VK_DEVICE");
     std::uint32_t count = 0;
-    vkEnumeratePhysicalDevices(vk.instance, &count, nullptr);
+    SDL_Log("render: enumerating physical devices");
+    if (!vk_check(vkEnumeratePhysicalDevices(vk.instance, &count, nullptr), "enumerate devices")) {
+        error = SDL_GetError();
+        return false;
+    }
     std::vector<VkPhysicalDevice> devices(count);
-    vkEnumeratePhysicalDevices(vk.instance, &count, devices.data());
+    if (!vk_check(vkEnumeratePhysicalDevices(vk.instance, &count, devices.data()), "read devices")) {
+        error = SDL_GetError();
+        return false;
+    }
+    devices.resize(count);
     int best = -1;
     for (VkPhysicalDevice device : devices) {
         VkPhysicalDeviceProperties properties;
@@ -369,6 +392,7 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
     device.enabledExtensionCount = 1;
     device.ppEnabledExtensionNames = &swapchain_extension;
     device.pEnabledFeatures = &features;
+    SDL_Log("render: creating logical device family=%u", unsigned(vk.family));
     if (!vk_check(vkCreateDevice(vk.physical, &device, nullptr, &vk.device), "create device")) {
         error = SDL_GetError();
         return false;
@@ -405,6 +429,7 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
         return false;
     }
     // a white texel for untextured stages (texture_white), before anything binds textures
+    SDL_Log("render: creating default texture, composite, stream and targets");
     const std::vector<std::uint8_t> white(4, 255);
     if (renderer_upload_texture(renderer, 1, 1, white) != texture_white ||
         !vk_create_composite(vk) || !vk_create_stream(vk) || !vk_fit_window(vk, renderer)) {
