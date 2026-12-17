@@ -134,3 +134,35 @@ interval is not evidence of 30 FPS. Timer queries are opportunistic and their
 sample count can be smaller than the frame count. This is a platform reference,
 not a game rendering benchmark. Existing Vulkan sources and simulation are
 unchanged. Full renderer integration and actual gameplay remain unverified.
+
+## M3.1 surface-extent recovery (0.3.1)
+
+The 0.3.0 hardware log shows EGL 1.4 and NV120/Nouveau OpenGL 4.3,
+successful shader compile/link, a complete 720p RGBA8/D24 framebuffer (0x8cd5),
+and 64-bit elapsed query counters. It exits before first swap in the
+surface-dimension check, with EGL_SUCCESS (0x3000) and complete teardown.
+That check conflated successful zero-size queries with EGL failures. Exact
+old query values were not logged, so lazy backbuffer allocation remains a
+hypothesis, not a confirmed root cause. The submitted asset and simulator
+logs still report no failures.
+
+Request 1280x720 native window dimensions before EGL surface creation.
+Record individual EGL dimension results and use libnx window size if EGL
+returns an unusable extent; use the explicitly requested size only as a last
+fallback. Do not abort solely due to a zero extent. Prime the default
+framebuffer with a clear and swap before creating rendering resources.
+Present a direct geometry frame, then an offscreen FBO/blit frame, then
+enable GPU timing queries after those paths. Query extents again after the
+first swap and periodically rather than every draw. If the offscreen blit
+reports a GL error, preserve the direct render path but report offscreen
+fallback as a failed overall graphics run. Direct mode has no depth test.
+No game assets are included; this remains a platform reference.
+
+Replace OpeNXCrash-graphics.nro and run it at stock clocks with full
+application memory. Collect graphics.log after it exits; note the first
+clear and visible geometry. Success is 360/360 geometry frames, one direct
+and 359 offscreen, positive timer samples, and clean shutdown. An
+interruption via + or applet exit is recorded separately. If any stage
+fails, the last checkpoint identifies the first-swap, direct draw,
+offscreen draw/blit, or timed submission path. Do not confuse a successful
+CI with a validated GPU runtime.

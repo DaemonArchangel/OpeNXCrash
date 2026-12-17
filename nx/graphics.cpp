@@ -36,6 +36,8 @@ double elapsed_ms(Clock::time_point start) {
 }
 
 struct Graphics {
+    NWindow* window = nullptr;
+    EGLint surface_width = width, surface_height = height;
     EGLDisplay display = EGL_NO_DISPLAY;
     EGLSurface surface = EGL_NO_SURFACE;
     EGLContext context = EGL_NO_CONTEXT;
@@ -60,7 +62,37 @@ bool gl_ok(FILE* log, const char* stage) {
     return false;
 }
 
+// Mesa may return an EGL_SUCCESS query with 0x0 dimensions before acquiring its
+// first buffer. The libnx native window is the authoritative fallback.
+void refresh_extent(Graphics& g, FILE* log, const char* stage) {
+    EGLint ew = 0, eh = 0;
+    const EGLBoolean w_ok = eglQuerySurface(g.display, g.surface, EGL_WIDTH, &ew);
+    const EGLint w_error = w_ok ? EGL_SUCCESS : eglGetError();
+    const EGLBoolean h_ok = eglQuerySurface(g.display, g.surface, EGL_HEIGHT, &eh);
+    const EGLint h_error = h_ok ? EGL_SUCCESS : eglGetError();
+    u32 nw = 0, nh = 0;
+    const Result native_rc = nwindowGetDimensions(g.window, &nw, &nh);
+    const bool egl_valid = w_ok && h_ok && ew > 0 && eh > 0 && ew <= 4096 && eh <= 4096;
+    const bool native_valid = R_SUCCEEDED(native_rc) && nw > 0 && nh > 0 && nw <= 4096 && nh <= 4096;
+    g.surface_width = egl_valid ? ew : native_valid ? static_cast<EGLint>(nw) : width;
+    g.surface_height = egl_valid ? eh : native_valid ? static_cast<EGLint>(nh) : height;
+    std::fprintf(log,
+                 "%s: EGL query w=%d h=%d extent=%dx%d errors=0x%x/0x%x; "
+                 "native result=0x%x extent=%ux%u; using %dx%d (%s)\n",
+                 stage, int(w_ok), int(h_ok), ew, eh, unsigned(w_error), unsigned(h_error),
+                 unsigned(native_rc), unsigned(nw), unsigned(nh), g.surface_width,
+                 g.surface_height, egl_valid ? "EGL" : native_valid ? "libnx" : "fixed 720p");
+}
+
 bool start_context(Graphics& g, FILE* log) {
+    g.window = nwindowGetDefault();
+    if (!g.window) {
+        std::fprintf(log, "native window unavailable\n");
+        return false;
+    }
+    // Request the buffer dimensions before EGL owns/configures the window slots.
+    const Result dimensions_rc = nwindowSetDimensions(g.window, width, height);
+    std::fprintf(log, "native 720p request result=0x%x\n", unsigned(dimensions_rc));
     g.display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (g.display == EGL_NO_DISPLAY) return egl_failure(log, "get display");
     EGLint major = 0, minor = 0;
@@ -76,7 +108,7 @@ bool start_context(Graphics& g, FILE* log) {
     EGLint count = 0;
     if (!eglChooseConfig(g.display, attrs, &config, 1, &count) || !count)
         return egl_failure(log, "choose config");
-    g.surface = eglCreateWindowSurface(g.display, config, nwindowGetDefault(), nullptr);
+    g.surface = eglCreateWindowSurface(g.display, config, g.window, nullptr);
     if (g.surface == EGL_NO_SURFACE) return egl_failure(log, "create surface");
     const EGLint context_attrs[] = {
         EGL_CONTEXT_MAJOR_VERSION_KHR, 4, EGL_CONTEXT_MINOR_VERSION_KHR, 3,
@@ -110,10 +142,31 @@ bool start_context(Graphics& g, FILE* log) {
         eglGetConfigAttrib(g.display, config, EGL_MAX_SWAP_INTERVAL, &max_interval)) {
         std::fprintf(log, "swap interval range %d..%d\n", min_interval, max_interval);
     }
-    const EGLint interval = max_interval >= 2 ? 2 : 1;
-    if (!eglSwapInterval(g.display, interval)) return egl_failure(log, "swap interval");
+    EGLint interval = max_interval >= 2 ? 2 : 1;
+    if (!eglSwapInterval(g.display, interval)) {
+        egl_failure(log, "preferred swap interval");
+        interval = 1;
+        if (!eglSwapInterval(g.display, interval)) return egl_failure(log, "fallback swap interval");
+    }
     std::fprintf(log, "swap interval requested=%d; actual cadence measured below\n", interval);
+    refresh_extent(g, log, "initial surface");
     return gl_ok(log, "context");
+}
+
+// Acquire and present a default framebuffer once, with no offscreen resources or
+// timer queries in flight. This makes the first real swap a separately logged stage.
+bool prime_window(Graphics& g, FILE* log) {
+    std::fprintf(log, "prime: default framebuffer clear begin\n");
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(0, 0, g.surface_width, g.surface_height);
+    glClearColor(0.06f, 0.16f, 0.24f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    if (!gl_ok(log, "prime clear")) return false;
+    std::fprintf(log, "prime: first swap begin\n");
+    if (!eglSwapBuffers(g.display, g.surface)) return egl_failure(log, "prime swap");
+    std::fprintf(log, "prime: first swap passed\n");
+    refresh_extent(g, log, "after first swap");
+    return true;
 }
 
 GLuint compile(GLenum type, const char* source, FILE* log) {
@@ -259,70 +312,119 @@ void collect_timer(Graphics& g, unsigned slot, Stats& gpu) {
     g.pending[slot] = false;
 }
 
+void draw_quads(Graphics& g, unsigned frame, bool depth_test) {
+    if (depth_test) glEnable(GL_DEPTH_TEST);
+    else glDisable(GL_DEPTH_TEST);
+    glClearColor(0.04f, 0.07f, 0.12f, 1);
+    glClear(GL_COLOR_BUFFER_BIT | (depth_test ? GL_DEPTH_BUFFER_BIT : 0));
+    glUseProgram(g.program);
+    glUniform1f(g.time_uniform, frame * 0.035f);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, g.texture);
+    glBindVertexArray(g.vao);
+    glDrawElementsInstanced(GL_TRIANGLES, 12, GL_UNSIGNED_SHORT, nullptr, 48);
+}
+
 bool render(Graphics& g, FILE* log) {
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
     Stats cpu, swap, full, gpu;
-    unsigned frames = 0;
-    bool interrupted = false;
+    unsigned frames = 0, offscreen_frames = 0, direct_frames = 0;
+    bool interrupted = false, direct_fallback = false;
     while (frames < frame_limit && appletMainLoop()) {
         padUpdate(&pad);
         if (padGetButtonsDown(&pad) & HidNpadButton_Plus) {
             interrupted = true;
             break;
         }
+        if (frames == 1 || (frames > 1 && frames % 60 == 0))
+            refresh_extent(g, log, "surface refresh");
         const auto start = Clock::now();
         const unsigned slot = frames % g.timers.size();
-        if (g.timing) collect_timer(g, slot, gpu);
-        const bool query = g.timing && !g.pending[slot];
-        if (query) glBeginQuery(GL_TIME_ELAPSED, g.timers[slot]);
-        glBindFramebuffer(GL_FRAMEBUFFER, g.fbo);
-        glViewport(0, 0, width, height);
-        glClearColor(0.04f, 0.07f, 0.12f, 1);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_DEPTH_TEST);
-        glUseProgram(g.program);
-        glUniform1f(g.time_uniform, frames * 0.035f);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, g.texture);
-        glBindVertexArray(g.vao);
-        glDrawElementsInstanced(GL_TRIANGLES, 12, GL_UNSIGNED_SHORT, nullptr, 48);
-        EGLint sw = 0, sh = 0;
-        if (!eglQuerySurface(g.display, g.surface, EGL_WIDTH, &sw) ||
-            !eglQuerySurface(g.display, g.surface, EGL_HEIGHT, &sh) || sw <= 0 || sh <= 0) {
-            if (query) glEndQuery(GL_TIME_ELAPSED);
-            return egl_failure(log, "surface dimensions");
+        // Begin with direct rendering and then one offscreen frame without any
+        // timers. Add timing only after those two independent paths have run.
+        if (g.timing && !direct_fallback && frames >= 2) {
+            collect_timer(g, slot, gpu);
+            if (!gl_ok(log, "timer collect")) g.timing = false;
         }
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, g.fbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glBlitFramebuffer(0, 0, width, height, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        bool query = g.timing && !direct_fallback && frames >= 2 && !g.pending[slot];
+        if (query) {
+            if (frames == 2) std::fprintf(log, "timed submission begin\n");
+            glBeginQuery(GL_TIME_ELAPSED, g.timers[slot]);
+            if (!gl_ok(log, "timer begin")) {
+                query = false;
+                g.timing = false;
+            }
+        }
+        // Direct presentation is the first geometry frame; it can also be used
+        // if an offscreen-to-window blit is rejected by this driver.
+        bool direct = frames == 0 || direct_fallback;
+        if (!direct) {
+            if (frames == 1) std::fprintf(log, "offscreen draw begin\n");
+            glBindFramebuffer(GL_FRAMEBUFFER, g.fbo);
+            glViewport(0, 0, width, height);
+            draw_quads(g, frames, true);
+            if (!gl_ok(log, "offscreen draw")) {
+                if (query) glEndQuery(GL_TIME_ELAPSED);
+                return false;
+            }
+            if (frames == 1) std::fprintf(log, "offscreen blit begin\n");
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, g.fbo);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            glBlitFramebuffer(0, 0, width, height, 0, 0, g.surface_width, g.surface_height,
+                              GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            if (!gl_ok(log, "offscreen blit")) {
+                if (query) {
+                    glEndQuery(GL_TIME_ELAPSED);
+                    query = false;
+                }
+                direct = direct_fallback = true;
+                std::fprintf(log, "blit rejected; falling back to direct window rendering\n");
+            }
+        }
         if (query) {
             glEndQuery(GL_TIME_ELAPSED);
-            g.pending[slot] = true;
+            if (gl_ok(log, "timer end")) g.pending[slot] = true;
+            else g.timing = false;
         }
-        if (!gl_ok(log, "frame submission")) return false;
+        if (direct) {
+            if (frames == 0) std::fprintf(log, "direct draw begin\n");
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glViewport(0, 0, g.surface_width, g.surface_height);
+            draw_quads(g, frames, false);
+            if (!gl_ok(log, "direct draw")) return false;
+        }
         cpu.add(elapsed_ms(start));
         const auto swap_start = Clock::now();
+        if (frames < 3) std::fprintf(log, "geometry frame %u swap begin\n", frames + 1);
         if (!eglSwapBuffers(g.display, g.surface)) return egl_failure(log, "present");
         swap.add(elapsed_ms(swap_start));
         full.add(elapsed_ms(start));
         ++frames;
-        if (frames == 1 || frames % 60 == 0) {
-            std::fprintf(log, "presented=%u surface=%dx%d GPU samples=%u\n", frames, sw, sh, gpu.count);
+        if (direct) ++direct_frames;
+        else ++offscreen_frames;
+        if (frames <= 3 || frames % 60 == 0) {
+            std::fprintf(log, "presented=%u offscreen=%u direct=%u surface=%dx%d GPU samples=%u\n",
+                         frames, offscreen_frames, direct_frames, g.surface_width,
+                         g.surface_height, gpu.count);
         }
     }
     if (g.timing) {
         // Resolve only queries that already completed; never stall waiting for telemetry.
         for (unsigned i = 0; i < g.timers.size(); ++i) collect_timer(g, i, gpu);
+        gl_ok(log, "final timer collection");
     }
     cpu.print(log, "CPU submission (includes GL calls)");
     swap.print(log, "EGL swap");
     full.print(log, "CPU submission + present");
-    gpu.print(log, "GPU elapsed (draw + blit; timer availability dependent)");
-    std::fprintf(log, "frames=%u/%u result=%s\n", frames, frame_limit,
+    gpu.print(log, "GPU elapsed (offscreen draw + blit; timer availability dependent)");
+    std::fprintf(log, "frames=%u/%u offscreen=%u direct=%u result=%s\n",
+                 frames, frame_limit, offscreen_frames, direct_frames,
                  frames == frame_limit ? "complete" : interrupted ? "user stopped" : "applet exit");
-    return frames > 0;
+    std::fprintf(log, "offscreen path=%s\n", direct_fallback ? "fallback" :
+                 offscreen_frames ? "presented" : "not exercised");
+    return frames > 0 && !direct_fallback;
 }
 
 void shutdown(Graphics& g) {
@@ -352,9 +454,9 @@ int main() {
     FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/graphics.log", "w");
     if (!log) return 1;
     std::setvbuf(log, nullptr, _IOLBF, 0);
-    std::fprintf(log, "M3 platform reference (procedural geometry; no game assets)\n");
+    std::fprintf(log, "M3.1 platform reference 0.3.1 (procedural geometry; no game assets)\n");
     Graphics g;
-    const bool ok = start_context(g, log) && make_program(g, log) &&
+    const bool ok = start_context(g, log) && prime_window(g, log) && make_program(g, log) &&
                     make_resources(g, log) && render(g, log);
     std::fprintf(log, "shutdown begin (graphics result=%d)\n", int(ok));
     shutdown(g);

@@ -36,7 +36,7 @@ $(GRAPHICS).elf: graphics.cpp Makefile
 
 $(GRAPHICS).nacp: Makefile
 	mkdir -p build
-	nacptool --create "OpeNXCrash Graphics" "DaemonArchangel" 0.3.0 $@
+	nacptool --create "OpeNXCrash Graphics" "DaemonArchangel" 0.3.1 $@
 
 $(GRAPHICS).nro: $(GRAPHICS).elf $(GRAPHICS).nacp
 	elf2nro $< $@ --nacp=$(GRAPHICS).nacp
