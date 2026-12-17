@@ -206,3 +206,43 @@ existing Vulkan renderer. No clock changes.
 Next platform work should focus on reusable resource upload, render target
 and scene interfaces. Do not treat the reference pipeline as a complete
 renderer or benchmark of the original game.
+
+## M3.2 hardware sign-off (2026-12-17)
+
+0.3.2 completed all 360 frames; offscreen=359/direct=1; 358 GPU timing
+samples, no fallback, clean shutdown. Scheduled thread ticks available
+with InfoType_ThreadTickCount (0x19). Mean submission wall 32.729 ms;
+mean scheduled submission 0.072 ms; main-thread scheduled time across
+submit/present 0.094 ms; frame wall 32.971 ms; GPU elapsed 0.878 ms
+(max 20.044 ms). This verifies the main thread was largely waiting in this
+synthetic sample. It does not measure all driver worker threads. The
+submitted simulator and pack logs again passed.
+
+## M3.3 generic GPU resource and draw layer (0.3.3)
+
+nx/gl_resources.hpp/.cpp provides generic vertex/index upload with index
+bounds validation and a bounded per-upload allocation budget, 16/32-bit
+indices, per-instance matrix streams with orphaned GPU buffers, explicit
+RGBA8/BC1/BC2/BC3 mip chains with exact payload-size checks, shader program
+creation, RGBA8/D24 render targets, blit and resource destruction. Compressed
+upload requires an advertised extension. The sample uses a procedural RGBA8
+replacement if a compressed format is unavailable/rejected; the resource
+API does not pretend to decode arbitrary compressed data.
+
+The graphics reference now draws original lit 3D cubes using four material
+batches and alternating index widths. Three sequential phases cover 48,
+192 and 768 instances (576, 2304 and 9216 triangles per frame); each phase
+runs 120 frames, with explicit 64x64 texture mips down to 1x1 including
+compressed block tails. Preserves 720p and requests swap interval 2.
+Phase-tagged asynchronous GPU queries and scheduled main-thread statistics
+are printed separately. CPU includes generation of the instance matrices.
+No game assets or original levels are reproduced or shipped.
+
+Launch only OpeNXCrash-graphics.nro, full application memory, stock clocks.
+Expect four colors of rotating 3D cubes; the grid becomes denser every 120
+frames. The first frame is direct, the rest offscreen. Collect graphics.log.
+Successful path reports 360 presented frames, all phases, 359 offscreen
+frames, clean shutdown and positive GPU samples. Three compressed material
+uploads are expected only if their formats are supported by the driver;
+otherwise log the selected fallback. This is the resource-path validation,
+not a full-game benchmark. Existing Vulkan and simulation code is unchanged.
