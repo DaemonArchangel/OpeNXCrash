@@ -237,7 +237,11 @@ int report_replay(const std::string& path, const Options& options, PackLibrary& 
 
 } // namespace
 
+#ifdef __SWITCH__
+int nx_sim_main(int argc, char** argv) {
+#else
 int main(int argc, char** argv) {
+#endif
     SimFlags flags;
     std::vector<char*> rest = take_flags(argc, argv, flags);
     auto state = std::make_unique<Options>();
@@ -357,11 +361,11 @@ int main(int argc, char** argv) {
             hash_us.push_back(micros(c2 - c1));
             // the world 8 steps back, copied and stepped 8 times on the logged inputs
             if (s >= 68) {
-                World back = *world;
+                auto back = std::make_unique<World>(*world);
                 const Clock::time_point r0 = Clock::now();
-                World redo = back;
+                auto redo = std::make_unique<World>(*back);
                 for (int k = 0; k < 8; ++k) {
-                    step_world(redo, inputs[static_cast<std::size_t>(s - 8 + k)]);
+                    step_world(*redo, inputs[static_cast<std::size_t>(s - 8 + k)]);
                 }
                 resim_us.push_back(micros(Clock::now() - r0));
             }

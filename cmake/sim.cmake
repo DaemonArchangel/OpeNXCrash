@@ -39,3 +39,17 @@ target_compile_definitions(pc_sim PRIVATE PHANTOMCRASH_DATA_DIR="${PHANTOMCRASH_
 if(NOT MSVC)
     target_compile_options(pc_sim PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+if(PHANTOMCRASH_NX_SIM)
+    target_sources(pc_sim PRIVATE "${phantomcrash_sim_root}/nx/sim_entry.cpp")
+    target_include_directories(pc_sim SYSTEM PRIVATE "$ENV{DEVKITPRO}/libnx/include")
+    target_link_directories(pc_sim PRIVATE "$ENV{DEVKITPRO}/libnx/lib")
+    target_link_libraries(pc_sim PRIVATE nx)
+    set_target_properties(pc_sim PROPERTIES SUFFIX ".elf")
+    add_custom_command(TARGET pc_sim POST_BUILD
+        COMMAND nacptool --create OpeNXCrash-sim "DaemonArchangel / OpenPCrash" 0.2.0
+                "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nacp"
+        COMMAND elf2nro $<TARGET_FILE:pc_sim> "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nro"
+                --nacp=${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nacp
+        VERBATIM)
+endif()

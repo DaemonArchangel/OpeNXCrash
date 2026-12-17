@@ -81,6 +81,10 @@ else()
     endif()
 endif()
 
+if(PHANTOMCRASH_NX_SIM)
+    return()
+endif()
+
 # cgltf (glTF 2.0 reader, header only), v1.15, for the converted models in data/models
 FetchContent_Declare(cgltf GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
     GIT_TAG 360db1a95480fe102ae9c69b27c5d101167ff5ba)

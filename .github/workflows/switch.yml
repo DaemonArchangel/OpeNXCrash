@@ -9,9 +9,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make -C nx -j2
+      - name: Build upstream headless simulator for Horizon
+        run: |
+          command -v cmake || (apt-get update && apt-get install -y cmake)
+          cmake -S . -B build-nx-sim -DCMAKE_TOOLCHAIN_FILE=nx/toolchain.cmake -DPHANTOMCRASH_NX_SIM=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-nx-sim --parallel 4
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: OpeNXCrash-switch
-          path: nx/build/OpeNXCrash.nro
+          path: |
+            nx/build/OpeNXCrash.nro
+            build-nx-sim/OpeNXCrash-sim.nro
           if-no-files-found: error
           retention-days: 30
