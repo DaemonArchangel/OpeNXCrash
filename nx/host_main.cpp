@@ -1,0 +1,163 @@
+// Horizon application host: the same SDL3 API, pack library and audio engine
+// used by the desktop executable. No desktop renderer or front-end dispatch yet.
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <switch.h>
+
+#include "audio/audio_state.hpp"
+#include "cook/pack_library.hpp"
+
+#include <cstdio>
+#include <string>
+#include <sys/stat.h>
+
+namespace {
+constexpr char root[] = "sdmc:/switch/OpeNXCrash";
+constexpr char data_path[] = "sdmc:/switch/OpeNXCrash/data";
+constexpr char cooked_path[] = "sdmc:/switch/OpeNXCrash/cooked";
+
+void SDLCALL write_log(void* user, int category, SDL_LogPriority priority,
+                       const char* message) {
+    auto* file = static_cast<FILE*>(user);
+    std::fprintf(file, "SDL %d/%d: %s\n", category, int(priority), message);
+    std::fflush(file);
+}
+
+bool stage(FILE* file, const char* name, bool ok) {
+    std::fprintf(file, "%s: %s%s%s\n", name, ok ? "OK" : "FAILED",
+                 ok ? "" : " - ", ok ? "" : SDL_GetError());
+    std::fflush(file);
+    return ok;
+}
+
+struct Display {
+    SDL_Window* window = nullptr;
+    SDL_GLContext context = nullptr;
+    using ClearColor = void (*)(float, float, float, float);
+    using Clear = void (*)(unsigned);
+    ClearColor clear_color = nullptr;
+    Clear clear = nullptr;
+};
+
+bool start_display(Display& display, FILE* log) {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    display.window = SDL_CreateWindow("OpeNXCrash Host", 1280, 720, SDL_WINDOW_OPENGL);
+    if (!stage(log, "SDL window", display.window != nullptr)) return false;
+    display.context = SDL_GL_CreateContext(display.window);
+    if (!stage(log, "SDL GL context", display.context != nullptr)) return false;
+    display.clear_color = reinterpret_cast<Display::ClearColor>(SDL_GL_GetProcAddress("glClearColor"));
+    display.clear = reinterpret_cast<Display::Clear>(SDL_GL_GetProcAddress("glClear"));
+    if (!stage(log, "SDL GL entrypoints", display.clear_color && display.clear)) return false;
+    // Presentation only indicates lifecycle status; the Vulkan backend is not linked.
+    const bool interval = SDL_GL_SetSwapInterval(2);
+    std::fprintf(log, "swap interval 2 %s\n", interval ? "accepted" : "unavailable");
+    return true;
+}
+
+bool paint(Display& display, float r, float g, float b) {
+    display.clear_color(r, g, b, 1.0f);
+    display.clear(0x00004000u);
+    return SDL_GL_SwapWindow(display.window);
+}
+
+int run(FILE* log) {
+    SDL_SetMainReady();
+    if (!stage(log, "SDL video and gamepad init", SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))) {
+        SDL_Quit();
+        return 1;
+    }
+    std::fprintf(log, "SDL=%d video=%s\n", SDL_GetVersion(), SDL_GetCurrentVideoDriver());
+    Display display;
+    const bool visual = start_display(display, log);
+    if (visual) stage(log, "first window present", paint(display, 0.55f, 0.36f, 0.08f));
+    PackLibrary packs;
+    std::string error;
+    const bool pack_ok = packs_start(packs, data_path, cooked_path, error);
+    std::fprintf(log, "pack library: %s packs=%zu%s%s\n",
+                 pack_ok ? "OK" : "FAILED", packs.plan.packs.size(),
+                 pack_ok ? "" : " ", error.c_str());
+    std::fflush(log);
+
+    // Start the existing audio device and worker; no media is requested.
+    AudioPtr audio = init_audio(data_path);
+    stage(log, "audio engine", static_cast<bool>(audio));
+    SDL_Gamepad* pad = nullptr;
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetGamepads(&count);
+    std::fprintf(log, "initial gamepads=%d\n", count);
+    if (ids && count > 0) pad = SDL_OpenGamepad(ids[0]);
+    SDL_free(ids);
+
+    const Uint64 start = SDL_GetTicks();
+    unsigned frames = 0, axis_events = 0, button_events = 0;
+    bool quit = false, presented = false;
+    while (!quit && SDL_GetTicks() - start < 30000) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_QUIT) quit = true;
+            if (event.type == SDL_EVENT_GAMEPAD_ADDED && !pad) {
+                pad = SDL_OpenGamepad(event.gdevice.which);
+            }
+            if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad &&
+                SDL_GetGamepadID(pad) == event.gdevice.which) {
+                SDL_CloseGamepad(pad);
+                pad = nullptr;
+            }
+            if (event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION) ++axis_events;
+            if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+                ++button_events;
+                std::fprintf(log, "gamepad button=%u\n", unsigned(event.gbutton.button));
+                if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START) quit = true;
+            }
+        }
+        if (quit) break;
+        if (audio) update_audio(*audio);
+        const bool ready = pack_ok && audio && audio->out.pulls.load() > 0;
+        if (visual) {
+            if (!paint(display, ready ? 0.05f : 0.55f, ready ? 0.42f : 0.08f, 0.11f)) {
+                stage(log, "SDL swap", false);
+                break;
+            }
+            presented = true;
+        }
+        if (++frames % 120 == 0) {
+            std::fprintf(log, "host frames=%u input axes=%u buttons=%u audio pulls=%llu\n",
+                         frames, axis_events, button_events,
+                         (unsigned long long)(audio ? audio->out.pulls.load() : 0));
+        }
+        SDL_Delay(8);
+    }
+    const auto pulls = audio ? audio->out.pulls.load() : 0;
+    const bool ok = visual && presented && pack_ok && audio && pulls > 0;
+    std::fprintf(log, "host result=%s frames=%u axis_events=%u button_events=%u audio_pulls=%llu\n",
+                 ok ? "ready" : "incomplete", frames, axis_events, button_events,
+                 (unsigned long long)pulls);
+    std::fflush(log);
+    if (pad) SDL_CloseGamepad(pad);
+    audio.reset();
+    packs.open.clear();
+    pack_release(packs.core);
+    if (display.context) SDL_GL_DestroyContext(display.context);
+    if (display.window) SDL_DestroyWindow(display.window);
+    SDL_Quit();
+    std::fprintf(log, "shutdown complete\n");
+    return ok ? 0 : 1;
+}
+} // namespace
+
+int main() {
+    mkdir("sdmc:/switch", 0755);
+    mkdir(root, 0755);
+    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/host.log", "w");
+    if (!log) return 1;
+    std::setvbuf(log, nullptr, _IOLBF, 0);
+    std::fprintf(log, "M4.0 native SDL3 host (not complete application)\n");
+    SDL_SetLogOutputFunction(write_log, log);
+    const int status = run(log);
+    SDL_SetLogOutputFunction(nullptr, nullptr);
+    std::fclose(log);
+    return status;
+}

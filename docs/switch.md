@@ -246,3 +246,40 @@ frames, clean shutdown and positive GPU samples. Three compressed material
 uploads are expected only if their formats are supported by the driver;
 otherwise log the selected fallback. This is the resource-path validation,
 not a full-game benchmark. Existing Vulkan and simulation code is unchanged.
+
+## M3.3 hardware sign-off (2026-12-17)
+
+- User confirmed correct visualization; all 360 frames presented (359 via the offscreen target).
+- RGBA8 and all three block-compressed material uploads succeeded, including the seven-mip chains.
+- 48/192/768 instance phases: GPU draw + blit mean 0.724/0.925/1.589 ms; worst 20.224 ms.
+  Frame wall means 32.535/33.210/33.212 ms. Main-thread scheduled means 0.181/0.200/0.307 ms.
+  This is a synthetic draw reference, not a gameplay performance measurement.
+- Pack scan: 407/407 secondary packs, no failures, 593,117,216 bytes read in 18,106 ms.
+- Existing simulator: 8/8 cases passed.
+
+## M4.0: native application host (pending hardware validation)
+
+The desktop entry point depends on SDL3, Gubsy and a Vulkan renderer. Upstream SDL3's
+pinned desktop revision does not contain a public libnx backend; devkitPro's portlibs
+currently ship SDL2, not SDL3. The public nx-mod/sdl3-nx fork carries a Switch backend
+on the same SDL 3.4.18 version, pinned at 07ea26a3ca7b60bac414823f0f45e8738c61c217.
+Use it only on the new host target; leave existing desktop and simulator builds unchanged.
+
+OpeNXCrash-host.nro starts SDL video and gamepads, creates a native SDL window and
+presentable context, opens the existing PackLibrary (pre-cooked only), initializes
+the existing audio subsystem and service thread, pumps application events and checks
+for real device callback activity. No media is requested. The color is a simple
+host-status indicator: amber during startup, green once the pack and audio callback
+are ready, red on an incomplete startup. Press Plus to exit, or wait 30 seconds.
+The results and phase markers are in sdmc:/switch/OpeNXCrash/host.log.
+
+Build target: PHANTOMCRASH_NX_HOST=ON with devkitPro's Switch.cmake; CI packages
+the fourth NRO alongside the three previously verified NROs. The host is not
+the full application, and makes no changes to gameplay or existing assets. No clock changes.
+
+Next critical path: integrate and pin a reproducible native Vulkan/NVK build
+(including VK_NN_vi_surface and statically linked driver), compile the existing
+renderer against its API, and then resolve the remaining Gubsy SDL3 add-on
+dependencies and desktop-only services. The SDL fork already offers an opt-in
+static Vulkan path; its current library name and dependencies must be reconciled
+with the selected NVK build. Keep the verified EGL reference separately available.

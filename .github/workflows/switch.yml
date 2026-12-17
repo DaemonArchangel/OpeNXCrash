@@ -18,6 +18,10 @@ jobs:
         run: |
           dkp-pacman -S --needed --noconfirm switch-mesa switch-glad switch-libdrm_nouveau
           make -C nx graphics -j2
+      - name: Build SDL3 application host
+        run: |
+          cmake -S . -B build-nx-host -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" -DPHANTOMCRASH_NX_HOST=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-nx-host --target nx_host --parallel 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -26,5 +30,6 @@ jobs:
             nx/build/OpeNXCrash.nro
             build-nx-sim/OpeNXCrash-sim.nro
             nx/build/OpeNXCrash-graphics.nro
+            build-nx-host/OpeNXCrash-host.nro
           if-no-files-found: error
           retention-days: 30

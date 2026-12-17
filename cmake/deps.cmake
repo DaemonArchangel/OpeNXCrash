@@ -47,8 +47,14 @@ set(GVIEW_SDL3_TARGET SDL3::SDL3 CACHE STRING "" FORCE)
 # declaration; Gubsy's own is then passed over)
 set(phantomcrash_patches "${CMAKE_CURRENT_SOURCE_DIR}/cmake/patches")
 set(phantomcrash_apply -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/apply_patch.cmake")
-FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG 829a65d769d935c4852f8159e964312c0957260a)
+if(PHANTOMCRASH_NX_HOST)
+    # SDL 3.4.18 with a public libnx homebrew backend. Desktop builds keep the upstream pin.
+    FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/nx-mod/sdl3-nx.git
+        GIT_TAG 07ea26a3ca7b60bac414823f0f45e8738c61c217)
+else()
+    FetchContent_Declare(SDL3 GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+        GIT_TAG 829a65d769d935c4852f8159e964312c0957260a)
+endif()
 if(PHANTOMCRASH_USE_LOCAL_DEPS)
     foreach(source IN LISTS local_sources)
         if(NOT EXISTS "${source}/CMakeLists.txt")
@@ -81,7 +87,7 @@ else()
     endif()
 endif()
 
-if(PHANTOMCRASH_NX_SIM)
+if(PHANTOMCRASH_NX_SIM OR PHANTOMCRASH_NX_HOST)
     return()
 endif()
 

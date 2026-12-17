@@ -16,7 +16,8 @@ endif()
 # pc_sim alone, the headless world without SDL, Vulkan or sound (cmake/sim.cmake): for cross builds
 option(PHANTOMCRASH_SIM_ONLY "Build only pc_sim (gfxp and gsexp, no SDL)" OFF)
 option(PHANTOMCRASH_NX_SIM "Horizon headless simulator NRO" OFF)
-if(PHANTOMCRASH_NX_SIM)
+option(PHANTOMCRASH_NX_HOST "Build the Horizon SDL3 application host" OFF)
+if(PHANTOMCRASH_NX_SIM OR PHANTOMCRASH_NX_HOST)
     set(PHANTOMCRASH_SIM_ONLY ON)
 endif()
 include(cmake/platform.cmake)
@@ -33,6 +34,11 @@ set(PHANTOMCRASH_DISC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../phantom-crash-archive/
 set(PHANTOMCRASH_XBE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../phantom-crash-decomp/orig/default.xbe" CACHE FILEPATH
     "The retail default.xbe")
 set(PHANTOMCRASH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data" CACHE PATH "The extractor's output, data/")
+
+if(PHANTOMCRASH_NX_HOST)
+    include(cmake/nx_host.cmake)
+    return()
+endif()
 
 if(PHANTOMCRASH_SIM_ONLY)
     include(cmake/sim.cmake)
