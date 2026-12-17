@@ -1,3 +1,11 @@
+# Horizon boot: local diagnostic logs only. No remote reports, host crash handlers or curl.
+if(PHANTOMCRASH_NX_APP)
+    target_sources(phantomcrash PRIVATE nx/offline_reports.cpp src/report/report_fight.cpp
+        src/screens/pc/report_panel.cpp src/screens/pc/report_panel_draw.cpp)
+    target_link_libraries(phantomcrash PRIVATE phantomcrash_lz4)
+    return()
+endif()
+
 # Bug reports (src/report, docs/release.md "Bug reports"): the consent, the crash handler
 # (Windows' or POSIX's), the watchdog, the fight's record and the worker that sends them over HTTPS
 # with libcurl, as Mans In My House does on its three builds: the system's libcurl on Linux (a

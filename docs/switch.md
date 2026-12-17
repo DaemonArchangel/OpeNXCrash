@@ -349,3 +349,38 @@ toolchain. On this offline host, HTTP mod downloads and room-server
 requests explicitly return unavailable, and local adapter discovery
 returns no interfaces. The desktop HTTP paths remain unchanged; no
 networking behavior is claimed to work on the Switch.
+
+### M4.2 hardware sign-off (2026-12-17)
+
+The runtime host initializes native Vulkan, SDL_ttf, SDL_mixer (7 decoders),
+Gubsy and the isolated runtime data folder, and writes a 1280x720 capture
+which SDL_image decodes successfully. 661 frames, 1353 axis events, 26
+button events, 528 audio pulls, 408 packs indexed, clean shutdown. The
+provided WebP copy of the captured frame is uniform green, as intended
+by the probe. Optional audio volume/music files are absent; no actual
+media playback was tested.
+
+## M5.0 existing application cross-build
+
+PHANTOMCRASH_NX_APP=ON reuses the validated static native SDL3/NVK/Gubsy
+stack in the existing application target. The native entry mounts shader
+ROMFS, sets SDL main readiness, and redirects stdout/stderr to
+sdmc:/switch/OpeNXCrash/application.log and application-error.log.
+Runtime settings and saves use a separate appdata/ folder. Large startup
+and loop state allocations move to the heap on Horizon. The main window
+uses the native Vulkan flag and the boot configuration is 1280x720,
+FIFO and a 30 FPS cap. Clock settings are untouched.
+
+The native target uses pre-cooked packs only, excludes the desktop
+extractor/cooker and desktop crash-report transport, and leaves
+application behavior and content sources unchanged. No asset data is
+embedded in the NRO except the existing compiled renderer shaders.
+The user must supply their own data/, cooked/ and optional assets/
+under sdmc:/switch/OpeNXCrash/; the earlier green probes only validated
+the pack index, not the loose files required by the existing application.
+If the application reports missing files, do not regenerate or alter
+them on-device. The previous proven runtime NRO remains a fallback.
+
+CI creates OpeNXCrash-application.nro when compilation, linking and the
+NRO header check succeed. This does not establish a hardware boot until
+the application startup log confirms it.

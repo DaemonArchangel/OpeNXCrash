@@ -5,7 +5,22 @@
 
 namespace fs = std::filesystem;
 
+std::string user_folder_path() {
+#ifdef __SWITCH__
+    return "sdmc:/switch/OpeNXCrash/appdata/";
+#else
+    char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app);
+    const std::string path = prefs ? prefs : "";
+    SDL_free(prefs);
+    return path;
+#endif
+}
+
 std::string user_folder_migrate() {
+#ifdef __SWITCH__
+    // Never migrate or delete desktop-style user folders on the SD card.
+    return "";
+#else
     // the new folder (SDL_GetPrefPath makes it, so a new one is there and empty) and the old one
     // beside it under the same base
     char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app);
@@ -44,4 +59,5 @@ std::string user_folder_migrate() {
     // the old org folder, if nothing else is in it
     fs::remove(old.parent_path(), error);
     return "user folder: moved " + old.string() + " to " + now.string();
+#endif
 }

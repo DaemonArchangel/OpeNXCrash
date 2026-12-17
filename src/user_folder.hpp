@@ -13,3 +13,6 @@ inline constexpr const char* user_folder_app = "OpenPCrash";
 // or copied and removed across drives); left alone when both hold something. What it did, for the
 // run log ("" when there was no old folder)
 std::string user_folder_migrate();
+
+// Per-user folder with a trailing separator, empty on failure.
+std::string user_folder_path();

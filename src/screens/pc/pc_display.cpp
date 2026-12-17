@@ -160,6 +160,15 @@ bool go_borderless(SDL_Window* window, SDL_DisplayID display) {
 } // namespace
 
 void pc_display_apply(PcHost& host) {
+#ifdef __SWITCH__
+    // Horizon owns the native surface; desktop placement and mode switching are inapplicable.
+    if (host.window) {
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(host.window, &w, &h);
+        SDL_Log("settings: Horizon native surface %dx%d", w, h);
+    }
+    return;
+#endif
     SDL_Window* window = host.window;
     if (!window) {
         return;

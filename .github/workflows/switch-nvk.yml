@@ -4,15 +4,9 @@ on:
   push:
     paths:
       - 'CMakeLists.txt'
-      - 'cmake/nx_runtime.cmake'
-      - 'cmake/patches/gubsy-nx.patch'
-      - 'cmake/nx_nvk.cmake'
-      - 'cmake/nx_host.cmake'
-      - 'cmake/patches/sdl3-nx-vulkan-only.patch'
-      - 'cmake/renderer.cmake'
-      - 'src/render/vk_*.cpp'
-      - 'nx/host_main.cpp'
-      - 'nx/nvk_elf_compat.c'
+      - 'cmake/**'
+      - 'src/**'
+      - 'nx/**'
       - '.github/workflows/switch-nvk.yml'
 permissions:
   contents: read
@@ -114,16 +108,16 @@ jobs:
           test -s "$DEVKITPRO/portlibs/switch/lib/libexpat.a" || dkp-pacman -S --needed --noconfirm switch-libexpat
           test -s "$DEVKITPRO/portlibs/switch/lib/libzstd.a" || dkp-pacman -S --needed --noconfirm switch-libzstd
           test -s "$DEVKITPRO/portlibs/switch/lib/libz.a" || dkp-pacman -S --needed --noconfirm switch-zlib
-      - name: Build native runtime with existing Vulkan renderer
+      - name: Build native application with existing Vulkan renderer
         run: |
           export CCACHE_DIR="$PWD/.ccache"
           (cd sdk/nvk && sha256sum -c SHA256SUMS)
           cmake -S . -B build-nx-nvk -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DPHANTOMCRASH_NX_RUNTIME=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-nx-nvk --target nx_host --parallel 4
-          test -s build-nx-nvk/OpeNXCrash-runtime.nro
-          test "$(dd if=build-nx-nvk/OpeNXCrash-runtime.nro bs=1 skip=16 count=4 status=none)" = NRO0
+            -DPHANTOMCRASH_NX_APP=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-nx-nvk --target phantomcrash --parallel 4 -- -k
+          test -s build-nx-nvk/OpeNXCrash-application.nro
+          test "$(dd if=build-nx-nvk/OpeNXCrash-application.nro bs=1 skip=16 count=4 status=none)" = NRO0
       - name: Save compiler cache
         if: always()
         uses: actions/cache/save@v4
@@ -132,7 +126,7 @@ jobs:
           key: switch-nvk-ccache-v1-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
-          name: OpeNXCrash-runtime-host
-          path: build-nx-nvk/OpeNXCrash-runtime.nro
+          name: OpeNXCrash-application
+          path: build-nx-nvk/OpeNXCrash-application.nro
           if-no-files-found: error
           retention-days: 30

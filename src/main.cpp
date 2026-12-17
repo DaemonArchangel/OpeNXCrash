@@ -16,8 +16,10 @@
 #include "report/reports.hpp"
 #include "run_log.hpp"
 #include "screens/pc/pc_settings.hpp"
+#ifndef __SWITCH__
 #include "setup/setup_job.hpp"
 #include "setup/setup_screen.hpp"
+#endif
 #include "state.hpp"
 #include "talk/talk_player.hpp"
 #include "user_folder.hpp"
@@ -26,15 +28,29 @@
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <gubsy/app.hpp>
 #include <gubsy/runtime.hpp>
 
 int main(int argc, char** argv) {
     // init state
+#ifdef __SWITCH__
+    // The full state and front-end lifetime need not consume the Horizon main thread's stack.
+    auto storage = std::make_unique<State>();
+    State& state = *storage;
+    std::printf("application state allocated (%zu bytes)\n", sizeof(State));
+#else
     State state;
+#endif
     if (!parse_cli(argc, argv, state.options)) {
         return 2;
     }
+#ifdef __SWITCH__
+    state.options.width = 1280;
+    state.options.height = 720;
+    std::printf("data=%s cooked=%s\n", state.options.data_dir.c_str(),
+                state.options.cooked_dir.c_str());
+#endif
     // the conversation debug player has its own loop (src/talk/talk_player.hpp)
     if (!state.options.talk.empty()) {
         return run_talk_player(state.options);
@@ -63,14 +79,25 @@ int main(int argc, char** argv) {
     }
     // first run: no data/ yet, so the setup screen reads the player's own disc into it
     // (src/setup); a quit there ends the run
+#ifndef __SWITCH__
     if (!setup_data_ready(state.options.data_dir) && run_setup_screen(state.options) != 0) {
         reports_finish();
         run_log_stop();
         SDL_Quit();
         return 0;
     }
+#else
+    // No desktop disc picker, extractor or cooker on Horizon. packs_start validates the
+    // supplied core pack and logs a readable failure if it is unavailable.
+    std::printf("pre-cooked data mode\n");
+#endif
+#ifdef __SWITCH__
+    constexpr SDL_WindowFlags flags = SDL_WINDOW_VULKAN;
+#else
+    constexpr SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
+#endif
     SDL_Window* window = SDL_CreateWindow("OpenPCrash", state.options.width,
-                                          state.options.height, SDL_WINDOW_RESIZABLE);
+                                          state.options.height, flags);
     if (!window) {
         std::fprintf(stderr, "window: %s\n", SDL_GetError());
         report_send("startup", std::string("window: ") + SDL_GetError());
@@ -83,6 +110,7 @@ int main(int argc, char** argv) {
     Renderer renderer;
     PackLibrary packs;
     std::string error;
+    SDL_Log("startup: renderer initialization");
     const bool drawing = renderer_init(renderer, window, error);
     report_set_gpu(renderer.device);
     if (!drawing || !packs_start(packs, state.options.data_dir, state.options.cooked_dir, error)) {
@@ -94,7 +122,10 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    SDL_Log("startup: renderer and pack index ready (%zu packs)", packs.plan.packs.size());
+#ifndef __SWITCH__
     data_hash_print(packs); // the gameplay data this run plays on (cook/data_hash.hpp)
+#endif
 
     // init audio (src/audio, docs/audio.md)
     AudioPtr audio = init_audio(state.options.data_dir);
@@ -106,13 +137,30 @@ int main(int argc, char** argv) {
     gubsy_config.window_title = "OpenPCrash";
     if (const char* root = std::getenv("PHANTOMCRASH_GUBSY_ROOT")) {
         gubsy_config.data_root = root;
-    } else if (char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app)) {
-        gubsy_config.data_root = std::string(prefs) + "gubsy";
-        SDL_free(prefs);
+    } else if (const std::string prefs = user_folder_path(); !prefs.empty()) {
+        gubsy_config.data_root = prefs + "gubsy";
     }
-    if (!init_gubsy_runtime(gubsy, gubsy_config)) {
+#ifdef __SWITCH__
+    gubsy_config.project_root = user_folder_path();
+    gubsy_config.apply_display_settings = false;
+    gubsy_config.draw_fps_overlay = false;
+#endif
+    SDL_Log("startup: runtime initialization");
+    const bool runtime_ready = init_gubsy_runtime(gubsy, gubsy_config);
+    if (!runtime_ready) {
         std::fprintf(stderr, "start: gubsy didn't start\n");
+#ifdef __SWITCH__
+        cleanup_gubsy_runtime(gubsy);
+        audio.reset();
+        renderer_shutdown(renderer);
+        SDL_DestroyWindow(window);
+        reports_finish();
+        run_log_stop();
+        SDL_Quit();
+        return 1;
+#endif
     }
+    SDL_Log("startup: runtime initialization %s; registering input", runtime_ready ? "OK" : "failed");
     register_input(gubsy);
     if (state.options.no_dialogue >= 0) {
         story_talk_settings_write(gubsy, state.options.no_dialogue == 1);
@@ -133,6 +181,7 @@ int main(int argc, char** argv) {
     pc.base_h = state.options.height;
     pc_settings_load(pc);
     pc_settings_apply(pc, true);
+    SDL_Log("startup: settings applied; entering application loop");
 
     // run the game: the front end, or the stage viewer
     const int status =
@@ -140,6 +189,7 @@ int main(int argc, char** argv) {
             ? run_viewer(state, window, renderer, packs, audio.get(), gubsy, devices, pc)
             : run_front_end(state, window, renderer, packs, audio.get(), gubsy, devices, pc);
 
+    SDL_Log("startup: application loop returned %d", status);
     // shutdown
     cleanup_gubsy_runtime(gubsy);
     audio.reset();

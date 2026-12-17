@@ -19,6 +19,10 @@ option(PHANTOMCRASH_NX_SIM "Horizon headless simulator NRO" OFF)
 option(PHANTOMCRASH_NX_HOST "Build the Horizon SDL3 application host" OFF)
 option(PHANTOMCRASH_NX_NVK "Build the host with the existing renderer and static Horizon NVK" OFF)
 option(PHANTOMCRASH_NX_RUNTIME "Build the native host with the pinned SDL3 add-ons and Gubsy runtime" OFF)
+option(PHANTOMCRASH_NX_APP "Cross-build the existing application with native Horizon platform services" OFF)
+if(PHANTOMCRASH_NX_APP)
+    set(PHANTOMCRASH_NX_RUNTIME ON)
+endif()
 if(PHANTOMCRASH_NX_RUNTIME)
     set(PHANTOMCRASH_NX_NVK ON)
 endif()
@@ -41,20 +45,29 @@ set(PHANTOMCRASH_DISC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../phantom-crash-archive/
     "The extracted disc (the folder holding Media/)")
 set(PHANTOMCRASH_XBE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../phantom-crash-decomp/orig/default.xbe" CACHE FILEPATH
     "The retail default.xbe")
-set(PHANTOMCRASH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data" CACHE PATH "The extractor's output, data/")
+if(PHANTOMCRASH_NX_APP)
+    set(PHANTOMCRASH_DATA_DIR "sdmc:/switch/OpeNXCrash/data" CACHE STRING "User-provided data folder")
+    set(PHANTOMCRASH_COOKED_DIR "sdmc:/switch/OpeNXCrash/cooked" CACHE STRING "User-provided cooked packs")
+else()
+    set(PHANTOMCRASH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data" CACHE PATH "The extractor's output, data/")
+endif()
 
 if(PHANTOMCRASH_NX_HOST)
     include(cmake/nx_host.cmake)
-    return()
+    if(NOT PHANTOMCRASH_NX_APP)
+        return()
+    endif()
 endif()
 
-if(PHANTOMCRASH_SIM_ONLY)
+if(PHANTOMCRASH_SIM_ONLY AND NOT PHANTOMCRASH_NX_APP)
     include(cmake/sim.cmake)
     return()
 endif()
 
 # the extractor: the original to data/
-add_subdirectory(tools/extract)
+if(NOT PHANTOMCRASH_NX_APP)
+    add_subdirectory(tools/extract)
+endif()
 
 # the game
 add_executable(phantomcrash
@@ -129,7 +142,10 @@ target_sources(phantomcrash PRIVATE src/front_end_run.cpp src/front_end_steps.cp
     src/viewer_run.cpp src/viewer_pose.cpp src/screens/flow/state_dispatch.cpp
     src/screens/garage/garage_stock.cpp src/screens/title/name_entry_draw.cpp
     src/screens/title/name_entry_keys.cpp src/screens/vs/vs_machines.cpp)
-target_link_libraries(phantomcrash PRIVATE phantomcrash_world phantomcrash_fx gfxp::gfxp gsexp::gsexp gubsy::engine SDL3::SDL3 SDL3_image::SDL3_image phantomcrash_cgltf)
+target_link_libraries(phantomcrash PRIVATE phantomcrash_world phantomcrash_fx gfxp::gfxp gsexp::gsexp gubsy::engine SDL3::SDL3 SDL3_image::SDL3_image)
+if(NOT PHANTOMCRASH_NX_APP)
+    target_link_libraries(phantomcrash PRIVATE phantomcrash_cgltf)
+endif()
 if(MSVC)
     target_compile_options(phantomcrash PRIVATE /W3)
 else()
@@ -144,7 +160,11 @@ else()
 endif()
 target_compile_definitions(phantomcrash PRIVATE PHANTOMCRASH_DATA_DIR="${PHANTOMCRASH_DATA_DIR}")
 # the port's own data kept in git (assets/ui/anchors.sexp)
-target_compile_definitions(phantomcrash PRIVATE PHANTOMCRASH_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+if(PHANTOMCRASH_NX_APP)
+    target_compile_definitions(phantomcrash PRIVATE PHANTOMCRASH_ASSET_DIR="sdmc:/switch/OpeNXCrash/assets")
+else()
+    target_compile_definitions(phantomcrash PRIVATE PHANTOMCRASH_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
 
 # the cook (src/cook): data/ to cooked/, in the game and as pc_cook
 include(cmake/cook.cmake)
@@ -159,8 +179,14 @@ include(cmake/save.cmake)
 # the headless world (src/sim_main.cpp): crossplay hashes, rollback check, timings
 include(cmake/sim.cmake)
 # the first-run screen (src/setup): the player's disc to data/ when there's none
-include(cmake/setup.cmake)
+if(NOT PHANTOMCRASH_NX_APP)
+    include(cmake/setup.cmake)
+endif()
 # bug reports, sent only with the player's yes (src/report, docs/reports.md)
 include(cmake/reports.cmake)
 # the version, a release's stamp and its paths (scripts/release.sh, docs/release.md)
 include(cmake/release.cmake)
+
+if(PHANTOMCRASH_NX_APP)
+    include(cmake/nx_application.cmake)
+endif()

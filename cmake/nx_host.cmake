@@ -26,6 +26,10 @@ FetchContent_MakeAvailable(SDL3)
 if(PHANTOMCRASH_NX_RUNTIME)
     include(cmake/nx_runtime.cmake)
 endif()
+if(PHANTOMCRASH_NX_APP)
+    # Reuse the validated dependencies; the root declares the existing application target.
+    return()
+endif()
 
 add_executable(nx_host nx/host_main.cpp
     src/cook/pack.cpp src/cook/pack_library.cpp src/cook/cook_plan.cpp

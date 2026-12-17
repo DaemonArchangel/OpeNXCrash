@@ -121,13 +121,12 @@ void run_log_start(int argc, char** argv, int keep) {
         say_moved();
         return;
     }
-    char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app);
-    if (!prefs) {
+    const std::string prefs = user_folder_path();
+    if (prefs.empty()) {
         say_moved();
         return;
     }
-    const std::string dir = std::string(prefs) + "logs/";
-    SDL_free(prefs);
+    const std::string dir = prefs + "logs/";
     if (!SDL_CreateDirectory(dir.c_str())) {
         say_moved();
         return;

@@ -1,0 +1,42 @@
+// Horizon lifecycle adapter for the existing application entry point.
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <switch.h>
+
+#include <cstdio>
+#include <exception>
+#include <sys/stat.h>
+
+int nx_application_main(int argc, char** argv);
+
+int main(int argc, char** argv) {
+    mkdir("sdmc:/switch", 0755);
+    mkdir("sdmc:/switch/OpeNXCrash", 0755);
+    mkdir("sdmc:/switch/OpeNXCrash/appdata", 0755);
+    std::freopen("sdmc:/switch/OpeNXCrash/application.log", "w", stdout);
+    std::freopen("sdmc:/switch/OpeNXCrash/application-error.log", "w", stderr);
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stderr, nullptr, _IOLBF, 0);
+    std::printf("M5.0 Horizon application startup\n");
+    const Result result = romfsInit();
+    if (R_FAILED(result)) {
+        std::fprintf(stderr, "ROMFS mount failed: 0x%x\n", unsigned(result));
+        return 1;
+    }
+    std::printf("ROMFS mounted\n");
+    SDL_SetMainReady();
+    int status = 1;
+    try {
+        status = nx_application_main(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "startup exception: %s\n", e.what());
+    } catch (...) {
+        std::fprintf(stderr, "startup exception: unknown\n");
+    }
+    std::printf("application returned %d\n", status);
+    SDL_Quit();
+    romfsExit();
+    std::printf("Horizon shutdown complete\n");
+    return status;
+}

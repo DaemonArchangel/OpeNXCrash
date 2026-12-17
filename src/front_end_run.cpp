@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 namespace {
 
@@ -204,7 +205,14 @@ bool draw_frame(FrontEndRun& run, bool last) {
 // the front end from the boot's 0x9E (or --state): the 2D only, until a state shows 3D
 int run_front_end(State& state, SDL_Window* window, Renderer& renderer, PackLibrary& packs,
                   Audio* audio, GubsyRuntime& gubsy, InputDevices& devices, PcHost& pc) {
+#ifdef __SWITCH__
+    auto storage = std::unique_ptr<FrontEndRun>(
+        new FrontEndRun{state, window, renderer, packs, audio, gubsy, devices, pc});
+    FrontEndRun& run = *storage;
+    SDL_Log("startup: application loop storage allocated (%zu bytes)", sizeof(FrontEndRun));
+#else
     FrontEndRun run{state, window, renderer, packs, audio, gubsy, devices, pc};
+#endif
     if (const int status = front_end_start(run)) {
         return status;
     }

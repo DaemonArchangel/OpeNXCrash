@@ -1,3 +1,16 @@
+# Horizon consumes existing cooked packs; do not build the desktop asset cooker.
+if(PHANTOMCRASH_NX_APP)
+    add_library(phantomcrash_cook STATIC
+        src/cook/pack.cpp src/cook/pack_library.cpp src/cook/cook_plan.cpp
+        src/cook/sexp_read.cpp src/cook/read_manifest.cpp src/cook/read_motion.cpp
+        src/cook/read_tables.cpp src/cook/read_fighters.cpp src/cook/data_hash.cpp)
+    target_include_directories(phantomcrash_cook PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(phantomcrash_cook PUBLIC gsexp::gsexp gfxp::gfxp)
+    target_link_libraries(phantomcrash PRIVATE phantomcrash_cook)
+    target_compile_definitions(phantomcrash PRIVATE PHANTOMCRASH_COOKED_DIR="${PHANTOMCRASH_COOKED_DIR}")
+    return()
+endif()
+
 # The cook (src/cook, docs/assets.md "Packs"): data/ to cooked/ packs. A library the game links (it
 # cooks on first run and re-cooks stale packs as it opens them) and the standalone pc_cook.
 set(PHANTOMCRASH_COOKED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cooked" CACHE PATH "The cook's output, cooked/")
