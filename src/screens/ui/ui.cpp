@@ -5,6 +5,7 @@
 #include "render/renderer.hpp"
 
 #include "cook/pack.hpp"
+#include "cook/pack_library.hpp"
 #include "game_paths.hpp"
 #include <algorithm>
 #include <cmath>
