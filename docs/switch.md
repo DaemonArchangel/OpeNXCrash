@@ -548,3 +548,49 @@ This is a measurement build, not a claim of stable 60 FPS. A 16.67 ms frame
 budget is tighter than the previous 33.33 ms; use the existing perf/hitch
 logs to separate renderer, simulation and asset-loading costs. Test M5.5 at
 30 FPS first to isolate the movie fix, then compare the same gameplay at 60.
+
+## M5.7 battle loading feedback and pack reuse
+
+M5.6 hardware report (2026-12-18): successful boot, training, tournament,
+result demo and return to the garage. 720p60 stays the presentation target.
+Four 10 s training windows averaged 59.93 FPS (median and p99 16.67 ms);
+seven tournament windows averaged 50.50 FPS (individual windows 43–58 FPS,
+median 16.67–18.89 ms, p99 19.11–58.21 ms). Tournament CPU median
+9.95–11.75 ms, GPU median 8.53–9.68 ms, mean frame-fence wait
+4.36–8.38 ms. Single-frame-in-flight synchronization limits overlap;
+GPU tails and CPU-side work both matter. Three replacement asset loads
+cost 734, 211 and 195 ms. Training, tournament and result demo loads
+cost approximately 6.03, 12.99 and 4.90 s respectively.
+
+Restore the existing blinking PRESS START sprite; keep - Skip, letter
+mapping, stretched menus, disabled rumble, movie clock guard and 60 FPS.
+The stock loading animation is not implemented in this source tree.
+Instead, present a separate renderer-only loading screen (existing resident
+font if available and a new simple segmented activity indicator) when
+the main thread begins a battle, result demo, VS or replay load. Refresh
+it at completed model/texture upload and load phase checkpoints, at most
+once per 150 ms. It remains visibly drawn during indivisible synchronous
+operations; it does not animate continuously during those operations.
+No new art or external data files; no original robot animation is asserted.
+Do not run world steps, resolve new UI assets or use a GPU worker on these
+presents. Capture runs bypass the intermediate presents. Log the number
+of presents and their duration; loading time includes this work.
+
+Horizon reads complete validated cooked packs into memory rather than
+mapping them. Keep a 32 MiB LRU of *closed* stage, battle and fighter
+part/paint packs to avoid repeated SD reads as fighters change and stages
+load. The budget bounds idle buffer capacity, not live packs or total
+process memory; oversized packs are not retained. Live pack ownership,
+validation and desktop behavior are unchanged. If a pack allocation
+fails, discard the idle cache and retry once. Report cumulative cache
+hits, misses, evictions, read bytes avoided and idle MiB at battle starts
+and replacement loads. Verify the benefit on hardware: cache reuse may
+not remove model decode, GPU upload or compulsory first-read stalls.
+
+Test from the existing data/saves with OpeNXCrash-application.nro:
+check the title caption, training and tournament loads, replacement
+fighters, results/garage transition, and play the opening movie without
+skipping. Send both application logs and flag any screen that is still
+black, along with where in the game it happened. Compare warm vs cold
+load times and tournament windows at stock clocks; the intermediate
+loading frames are not steady gameplay performance samples.

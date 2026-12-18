@@ -2,6 +2,7 @@
 // for starts or stops, the pads are read, a fight steps the world, then the front end updates at
 // its state's cadence (60 Hz menus, 30 Hz battle and result: every other step).
 #include "front_end_run.hpp"
+#include "cook/pack_library.hpp"
 #include "input/bindings.hpp"
 #include "input/devices.hpp"
 #include "input/menu_input.hpp"
@@ -36,6 +37,9 @@ bool battle_start_stop(FrontEndRun& run) {
     const bool replay = fe.campaign.battle_wanted == 3;
     const bool started =
         battle_run_start(battle, state, fe, run.ui, run.renderer, run.packs, run.audio, run.error);
+#ifdef __SWITCH__
+    pack_cache_log(run.packs);
+#endif
     fe.campaign.battle_wanted = 0; // read by the start
     if (!started) {
         std::fprintf(stderr, "battle: %s\n", run.error.c_str());

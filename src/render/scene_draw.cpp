@@ -68,6 +68,7 @@ void load_slot_textures(Renderer& renderer, TextureCache& cache, const TextureSl
     for (const auto& [slot, path] : slots.pictures) {
         if (!cache.loaded.count(path) && pack_find(pack, PackKind::texture, path)) {
             texture_for(renderer, cache, path);
+            renderer_loading_checkpoint(renderer);
         }
     }
     cache.pack = previous;
@@ -86,6 +87,7 @@ bool upload_model_set(Renderer& renderer, TextureCache& cache, const ModelSet& s
             textures.push_back(texture_for(renderer, cache, section.picture));
         }
         out.section_texture.push_back(textures);
+        renderer_loading_checkpoint(renderer);
     }
     return true;
 }

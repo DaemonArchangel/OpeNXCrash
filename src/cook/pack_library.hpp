@@ -15,6 +15,17 @@ struct PackLibrary {
     Pack core;
     CookPlan plan; // read from the core pack
     std::map<std::string, std::unique_ptr<Pack>> open;
+#ifdef __SWITCH__
+    // a bounded LRU of validated, closed packs; live packs stay in open
+    struct IdlePack {
+        std::unique_ptr<Pack> pack;
+        std::uint64_t age = 0;
+    };
+    std::map<std::string, IdlePack> idle;
+    std::size_t idle_bytes = 0;
+    std::uint64_t cache_age = 0, cache_hits = 0, cache_misses = 0, cache_evictions = 0;
+    std::uint64_t cache_saved_bytes = 0;
+#endif
 };
 
 bool packs_start(PackLibrary& library, const std::string& data_dir, const std::string& cooked_dir,
@@ -22,3 +33,7 @@ bool packs_start(PackLibrary& library, const std::string& data_dir, const std::s
 // the pack, opened (or already open); null with why on failure
 const Pack* pack_open(PackLibrary& library, const std::string& name, std::string& error);
 void pack_close(PackLibrary& library, const std::string& name);
+
+#ifdef __SWITCH__
+void pack_cache_log(const PackLibrary& library);
+#endif

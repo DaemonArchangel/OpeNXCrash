@@ -195,7 +195,22 @@ struct Renderer {
     // the device and its driver, as a bug report names them ("NVIDIA GeForce RTX 3070, NVIDIA
     // 550.54.14, Vulkan 1.3.277")
     std::string device;
+#ifdef __SWITCH__
+    // main-thread loading presentation, installed only while a battle starts
+    void (*loading_checkpoint)(void*) = nullptr;
+    void* loading_context = nullptr;
+#endif
 };
+
+inline void renderer_loading_checkpoint(Renderer& renderer) {
+#ifdef __SWITCH__
+    if (renderer.loading_checkpoint) {
+        renderer.loading_checkpoint(renderer.loading_context);
+    }
+#else
+    (void)renderer;
+#endif
+}
 
 // Vulkan's loader is there: on Windows vulkan-1.dll comes with the graphics drivers and is loaded
 // on the first Vulkan call (delay-loaded, cmake/mingw.cmake), so this is asked before any; false

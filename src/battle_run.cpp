@@ -16,6 +16,9 @@
 #include "report/reports.hpp"
 #include "screens/flow/front_end.hpp"
 #include "screens/pc/pc_settings.hpp"
+#ifdef __SWITCH__
+#include "screens/ui/screen_text.hpp"
+#endif
 #include "state.hpp"
 #include "story/rumble.hpp"
 #include "view/cockpit_view.hpp"
@@ -30,10 +33,107 @@
 #include <cstdio>
 #include <cstdlib>
 
+#ifdef __SWITCH__
+namespace {
+
+// a temporary 2D presentation while the main thread loads a battle. No gameplay steps,
+// extra asset lookups or background access to the renderer.
+struct BattleLoading {
+    Ui& ui;
+    Renderer& renderer;
+    std::uint64_t started = 0, last = 0;
+    int presented = 0;
+    bool active = false;
+
+    BattleLoading(Ui& ui, Renderer& renderer, bool enabled) : ui(ui), renderer(renderer) {
+        if (enabled && renderer.vk && !renderer.loading_checkpoint) {
+            active = true;
+            started = SDL_GetTicksNS();
+            renderer.loading_context = this;
+            renderer.loading_checkpoint = [](void* context) {
+                static_cast<BattleLoading*>(context)->update();
+            };
+            update();
+        }
+    }
+
+    ~BattleLoading() {
+        if (active) {
+            renderer.loading_checkpoint = nullptr;
+            renderer.loading_context = nullptr;
+            std::printf("loading presentation: %d frames in %.1f ms\n", presented,
+                        static_cast<double>(SDL_GetTicksNS() - started) / 1e6);
+        }
+    }
+
+    void update() {
+        const std::uint64_t now = SDL_GetTicksNS();
+        if (last && now - last < 150000000ULL) {
+            return;
+        }
+        last = now;
+
+        // use the already-resident font, plus solid quads that need no game textures
+        Draw2D draw;
+        draw.quads.swap(ui.draw.quads);
+        const int view = ui.view;
+        const bool panel = ui.panel;
+        ui.view = -1;
+        ui.panel = false;
+        const GlyphText label = utf8_to_glyphs(ui.data, "ＬＯＡＤＩＮＧ");
+        text_draw(ui, label, (640 - text_width(ui, label)) / 2, 255, 7, 18, 18,
+                  0xffe5edf3, 7);
+        for (Quad2D& quad : ui.draw.quads) {
+            quad.flags |= quad_full_window;
+        }
+        const int phase = static_cast<int>(((now - started) / 150000000ULL) % 8);
+        for (int i = 0; i < 8; ++i) {
+            Quad2D segment;
+            segment.x = 240.0f + 20.0f * i;
+            segment.y = 284.0f;
+            segment.w = 16.0f;
+            segment.h = 5.0f;
+            segment.layer = 0x108;
+            const int trail = (phase - i + 8) % 8;
+            segment.color = trail == 0 ? 0xff7ce4d2 : trail == 1 ? 0xff459d97 : 0xff31434b;
+            segment.flags = quad_full_window;
+            submit_quad(ui.draw, segment);
+        }
+        ui.view = view;
+        ui.panel = panel;
+        draw.quads.swap(ui.draw.quads);
+
+        FrameSetup setup;
+        setup.clear[0] = 0.025f;
+        setup.clear[1] = 0.035f;
+        setup.clear[2] = 0.045f;
+        renderer_set_sprites(renderer, draw, ui.slot_textures);
+        const int x = renderer.screen_shift[0], y = renderer.screen_shift[1];
+        renderer.screen_shift[0] = renderer.screen_shift[1] = 0;
+        const bool ok = renderer_draw_frame(renderer, setup, FrameDraws{}, "");
+        renderer.screen_shift[0] = x;
+        renderer.screen_shift[1] = y;
+        if (ok) {
+            ++presented;
+        } else {
+            // stop attempting intermediate presentations on a renderer failure. The main
+            // loop still owns the normal renderer-error handling path.
+            renderer.loading_checkpoint = nullptr;
+            std::fprintf(stderr, "loading presentation: draw failed\n");
+        }
+    }
+};
+
+} // namespace
+#endif
+
 bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Renderer& renderer,
                       PackLibrary& packs, Audio* audio, std::string& error) {
     report_busy(60); // a battle's load is no hang (src/report/reports.hpp)
     const PerfLoad timed("battle"); // the run log's load line
+#ifdef __SWITCH__
+    BattleLoading loading(ui, renderer, state.options.frames <= 0 && state.options.capture.empty());
+#endif
     if (fe.vs_mode && fe.campaign.battle_wanted == 1) {
         return battle_vs_start(run, state, fe, ui, renderer, packs, audio, error);
     }
@@ -99,12 +199,14 @@ bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Render
                       {fighter_build_of(plan.extra[0])})) {
         return false;
     }
+    renderer_loading_checkpoint(renderer);
     scenery.day = world.story.day;
     scenery.safe_rect = state.options.safe_rect || (fe.pc && fe.pc->settings.safe_area);
     const std::shared_ptr<BattleData> battle = battle_world_data(world, plan, packs, error);
     if (!battle) {
         return false;
     }
+    renderer_loading_checkpoint(renderer);
     std::printf("battle: selector %d tournament %d, %d entrants, %zu builds loaded in %.1f ms\n",
                 selector, world.story.lineup[context], rumble.entrants, plan.rigs.size(),
                 static_cast<double>(SDL_GetTicksNS() - load_start) / 1e6);
@@ -116,6 +218,7 @@ bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Render
             return false;
         }
         run.mech_rig[slot] = rig;
+        renderer_loading_checkpoint(renderer);
         return true;
     };
     // each seat's PC control settings, set up in the world before the spawns read them
@@ -131,6 +234,7 @@ bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Render
     if (!effects_load(*run.effects, packs, scenery, renderer, error)) {
         return false;
     }
+    renderer_loading_checkpoint(renderer);
     effects_reset(*run.effects, selector, 0);
     {
         const float* d = scenery.lighting.stages[selector].light_direction;
@@ -142,6 +246,7 @@ bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Render
     if (!run.demo && !hud_init(run.hud, ui, world, error)) {
         return false;
     }
+    renderer_loading_checkpoint(renderer);
     run.hud.viewer = std::max(seat_slot(world, 0), 0);
     // the Area Rankers' defeat lines' lengths, which their scene waits out (the world's)
     for (int area = 0; area < 3; ++area) {
@@ -257,6 +362,7 @@ void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, P
                      world.battle_state.slots[slot].rig,
                      static_cast<double>(perf_now() - replacement_start) * 1e-6,
                      loaded ? "ok" : "failed");
+        pack_cache_log(packs);
 #endif
         renderer_set_owner(renderer, 0);
         if (loaded) {

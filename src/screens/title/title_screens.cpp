@@ -4,7 +4,6 @@
 #include "input/menu_input.hpp"
 #include "save/save.hpp"
 #include "screens/flow/front_end.hpp"
-#include "screens/ui/screen_text.hpp"
 #include "story/rumble.hpp"
 #include "talk/draw2d.hpp"
 #include "world/world.hpp"
@@ -56,22 +55,12 @@ void title_backdrop_draw(Ui& ui, float& clock) {
 
 // title_return_screen_draw: "press start" blinking (0x4000) at (225, 335), then the backdrop
 void title_return_draw(Ui& ui, TitleScreen& t) {
-#ifdef __SWITCH__
-    // The start prompt is text on Horizon rather than the baked desktop/retail caption.
-    // The font map uses full-width characters; keep the original caption's blink and layer.
-    const GlyphText prompt = utf8_to_glyphs(ui.data, "ＰＲＥＳＳ　＋");
-    constexpr int size = 24;
-    const int width = text_width(ui, prompt) * size / 18;
-    text_draw(ui, prompt, (640 - width) / 2, 335, 7, size, size, 0xffffffff, 8,
-              sprite_blink_hard);
-#else
     Sprite caption = sprite_of(ui, 0xe91);
     caption.pos[0] = 225.0f;
     caption.pos[1] = 335.0f;
     caption.flags |= sprite_blink_hard;
     caption.blend = 0x108;
     sprite_submit(ui, caption);
-#endif
     title_backdrop_draw(ui, t.logo_clock);
 }
 

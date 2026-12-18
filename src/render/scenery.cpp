@@ -88,14 +88,21 @@ bool load_scenery(Scenery& scenery, Renderer& renderer, PackLibrary& packs, int 
     }
     scenery.fighters.builds.insert(scenery.fighters.builds.end(), extra.begin(), extra.end());
     if (!load_stage_scene(scenery.stage, scenery.stages, stage, scenery.manifest, packs, renderer,
-                          scenery.textures, error) ||
-        !load_mech(scenery.mech, scenery.fighters, build, scenery.manifest, packs, renderer,
-                   scenery.textures, error) ||
-        !load_stage_data(scenery.stage_data, packs.core, error) ||
+                          scenery.textures, error)) {
+        return false;
+    }
+    renderer_loading_checkpoint(renderer);
+    if (!load_mech(scenery.mech, scenery.fighters, build, scenery.manifest, packs, renderer,
+                   scenery.textures, error)) {
+        return false;
+    }
+    renderer_loading_checkpoint(renderer);
+    if (!load_stage_data(scenery.stage_data, packs.core, error) ||
         !load_stage_view(scenery.stage_view, scenery.stage_data, stage, 0, scenery.manifest, packs,
                          renderer, scenery.textures, error)) {
         return false;
     }
+    renderer_loading_checkpoint(renderer);
     std::vector<int> preferred{scenery.stage.texture_set};
     preferred.insert(preferred.end(), std::begin(battle_texture_sets),
                      std::end(battle_texture_sets));
