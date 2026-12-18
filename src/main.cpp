@@ -26,6 +26,9 @@
 #include "viewer_run.hpp"
 
 #include <SDL3/SDL.h>
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -46,8 +49,6 @@ int main(int argc, char** argv) {
         return 2;
     }
 #ifdef __SWITCH__
-    state.options.width = 1280;
-    state.options.height = 720;
     std::printf("data=%s cooked=%s\n", state.options.data_dir.c_str(),
                 state.options.cooked_dir.c_str());
 #endif
@@ -92,7 +93,11 @@ int main(int argc, char** argv) {
     std::printf("pre-cooked data mode\n");
 #endif
 #ifdef __SWITCH__
-    constexpr SDL_WindowFlags flags = SDL_WINDOW_VULKAN;
+    // Match the physical output before SDL creates the NWindow surface.
+    const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
+    state.options.width = docked ? 1920 : 1280;
+    state.options.height = docked ? 1080 : 720;
+    constexpr SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE;
 #else
     constexpr SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
 #endif

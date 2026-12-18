@@ -367,6 +367,7 @@ bool pc_window_event(PcHost& host, const SDL_Event& event) {
     } else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
         pc_settings_focus(host, true);
     }
+#ifndef __SWITCH__
     // the display the window moved to is kept (the player dragged it there, or one went); a
     // display unplugged puts a fullscreen window back on what is left in its mode
     PcSettings& s = host.settings;
@@ -390,6 +391,7 @@ bool pc_window_event(PcHost& host, const SDL_Event& event) {
             host.size_dragged_at = SDL_GetTicksNS();
         }
     }
+#endif
     return false;
 }
 

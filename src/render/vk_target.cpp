@@ -6,6 +6,9 @@
 #include <SDL3_image/SDL_image.h>
 #endif
 #include <algorithm>
+#ifdef __SWITCH__
+#include <switch.h>
+#endif
 
 namespace {
 
@@ -248,19 +251,51 @@ void vk_destroy_targets(RendererState& vk) {
 
 bool vk_fit_window(RendererState& vk, Renderer& renderer) {
     int window_w = 0, window_h = 0;
+#ifdef __SWITCH__
+    // Horizon's operation mode is authoritative, not a saved PC window size.
+    const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
+    window_w = docked ? 1920 : 1280;
+    window_h = docked ? 1080 : 720;
+#else
     SDL_GetWindowSizeInPixels(vk.window, &window_w, &window_h);
+#endif
     window_w = std::max(window_w, 1);
     window_h = std::max(window_h, 1);
     // the targets at the render scale's share of the window (the output is scaled to the window
     // at the end), never under the original's 320x240 or past 8192
+#ifdef __SWITCH__
+    const int scale = 100;
+#else
     const int scale = std::clamp(vk.options.render_scale, 25, 400);
+#endif
     int width = std::clamp(window_w * scale / 100, std::min(window_w, 320), 8192);
     int height = std::clamp(window_h * scale / 100, std::min(window_h, 240), 8192);
     if (!vk.swap_stale && vk.scene.image && width == vk.scene.width &&
         height == vk.scene.height) {
         return true;
     }
-    vkDeviceWaitIdle(vk.device);
+    if (!vk_check(vkDeviceWaitIdle(vk.device), "wait before target resize")) {
+        return false;
+    }
+#ifdef __SWITCH__
+    // The NN VI surface reports the NWindow extent. Release the old swapchain's
+    // registered buffers before changing dimensions; never resize a live queue.
+    NWindow* native = nwindowGetDefault();
+    u32 native_w = 0, native_h = 0;
+    nwindowGetDimensions(native, &native_w, &native_h);
+    if (native_w != static_cast<u32>(window_w) || native_h != static_cast<u32>(window_h)) {
+        vk.swap_stale = true;
+        if (vk.swapchain) {
+            vkDestroySwapchainKHR(vk.device, vk.swapchain, nullptr);
+            vk.swapchain = VK_NULL_HANDLE;
+            vk.swap_images.clear();
+        }
+        const Result result = nwindowSetDimensions(native, window_w, window_h);
+        if (R_FAILED(result)) {
+            return SDL_SetError("Switch native resize failed: 0x%x", static_cast<unsigned>(result));
+        }
+    }
+#endif
     if (!vk.scene_pass) {
         vk.depth_format = pick_depth_format(vk);
         if (!make_render_passes(vk)) {
@@ -275,6 +310,13 @@ bool vk_fit_window(RendererState& vk, Renderer& renderer) {
     if (extent.width == UINT32_MAX) {
         extent = {static_cast<std::uint32_t>(window_w), static_cast<std::uint32_t>(window_h)};
     }
+#ifdef __SWITCH__
+    if (extent.width != static_cast<std::uint32_t>(window_w) ||
+        extent.height != static_cast<std::uint32_t>(window_h)) {
+        return SDL_SetError("Switch surface extent %ux%u does not match native mode %dx%d",
+                            extent.width, extent.height, window_w, window_h);
+    }
+#endif
     if (extent.width == 0 || extent.height == 0 || !make_swapchain(vk, extent)) {
         return false;
     }
@@ -320,6 +362,9 @@ bool vk_fit_window(RendererState& vk, Renderer& renderer) {
     vk_reset_descriptors(vk);
     renderer.width = width;
     renderer.height = height;
+#ifdef __SWITCH__
+    SDL_Log("Switch display mode: %s, native %dx%d", docked ? "docked" : "handheld", width, height);
+#endif
     perf_swapchain(1, present_mode_name(vk.present_mode), static_cast<int>(vk.swap_images.size()),
                    static_cast<int>(extent.width), static_cast<int>(extent.height), width, height);
     return true;

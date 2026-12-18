@@ -701,3 +701,32 @@ the full-width results header/footer, text and grade alignment,
 normal combat and replacement visuals (paint, sticker, weapons, shadows),
 and repeat a second battle to verify lifetime cleanup. Compare both logs
 for cache hits, upload time and residual frametime spikes at stock clocks.
+
+## M5.11 native docked display mode
+
+Select 1280x720 in handheld/tabletop operation and 1920x1080 in console
+(docked) operation using libnx's current operation mode. Both the Vulkan
+swapchain and the full-resolution scene, depth, final, post and output
+targets use the native extent, not an upscaled 720p scene. Keep the
+existing half/quarter-resolution effects passes proportional to the
+target. The Switch render-scale policy remains 100%, the frame cap is
+60 FPS, and clocks are unchanged.
+
+SDL's resize event updates its logical window metadata, without touching
+Vulkan's active NWindow buffer queue. The renderer checks for operation
+mode changes, waits for idle, releases the old swapchain registration,
+sets native dimensions, verifies the surface extent, and recreates the
+size-dependent resources. Existing 640x480 layout stretching and
+full-window results bars remain unchanged. Switch resize events do not
+persist desktop window settings.
+
+Hardware verification: launch from handheld, then from docked with the
+TV output set to 1080p; verify the "Switch display mode" and "render:
+swapchain" log lines report matching native and target extents. Check
+the title, garage, loading animation, battle HUD and results in both
+modes. Dock and undock during a menu and battle, then check the same
+log lines and rendering after each transition. The 1080p target has
+2.25x the pixels of 720p; compare the existing perf frame and GPU
+timings at stock clocks. No guarantee of sustained 60 FPS in docked
+mode until measured on hardware. Use the existing SD structure and
+back up the prior NRO.

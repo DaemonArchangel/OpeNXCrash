@@ -1,7 +1,12 @@
 diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvideo.c
 --- a/src/video/switch/SDL_switchvideo.c
 +++ b/src/video/switch/SDL_switchvideo.c
-@@ -163,6 +163,7 @@
+@@ -26,3 +26,4 @@
+ #include "../../events/SDL_keyboard_c.h"
+ #include "../../events/SDL_mouse_c.h"
++#include "../../events/SDL_windowevents_c.h"
+ #include "../SDL_sysvideo.h"
+@@ -163,6 +164,7 @@
      device->Vulkan_DestroySurface = SWITCH_Vulkan_DestroySurface;
  #endif
  
@@ -9,7 +14,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
      device->GL_LoadLibrary = SWITCH_GLES_LoadLibrary;
      device->GL_GetProcAddress = SWITCH_GLES_GetProcAddress;
      device->GL_UnloadLibrary = SWITCH_GLES_UnloadLibrary;
-@@ -173,6 +174,7 @@
+@@ -173,6 +175,7 @@
      device->GL_SwapWindow = SWITCH_GLES_SwapWindow;
      device->GL_DestroyContext = SWITCH_GLES_DestroyContext;
      device->GL_DefaultProfileConfig = SWITCH_GLES_DefaultProfileConfig;
@@ -17,7 +22,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
      device->StartTextInput = SWITCH_StartTextInput;
      device->StopTextInput = SWITCH_StopTextInput;
-@@ -239,12 +241,14 @@
+@@ -239,12 +242,14 @@
  
  void SWITCH_VideoQuit(SDL_VideoDevice *_this)
  {
@@ -32,7 +37,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
      // exit touch
      SWITCH_QuitTouch();
-@@ -293,6 +297,7 @@
+@@ -293,6 +298,7 @@
          return true;
      }
  
@@ -40,7 +45,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
      SDL_WindowData *data = (SDL_WindowData *)switch_window->internal;
      SDL_GLContext ctx = SDL_GL_GetCurrentContext();
      NWindow *nWindow = nwindowGetDefault();
-@@ -304,6 +309,7 @@
+@@ -304,6 +310,7 @@
          data->egl_surface = SDL_EGL_CreateSurface(_this, switch_window, nWindow);
          SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
      }
@@ -48,7 +53,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
      return true;
  }
-@@ -321,10 +327,12 @@
+@@ -321,10 +328,12 @@
      // Only an OpenGL window takes the screen with an EGL surface, as on the
      // desktop: an SDL_GPU window leaves it to the GPU's swapchain (deko3d or
      // Vulkan), which configures the window's buffers itself.
@@ -61,7 +66,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
      window_data = (SDL_WindowData *)SDL_calloc(1, sizeof(SDL_WindowData));
      if (window_data == NULL) {
-@@ -338,11 +346,14 @@
+@@ -338,11 +347,14 @@
          return SDL_SetError("Could not set NWindow dimensions: 0x%x", rc);
      }
  
@@ -76,7 +81,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
      /* Setup driver data for this window */
      window->internal = window_data;
-@@ -365,10 +376,12 @@
+@@ -365,10 +377,12 @@
  
      if (window == switch_window) {
          if (data != NULL) {
@@ -89,7 +94,7 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
  
              SDL_free(window->internal);
              window->internal = NULL;
-@@ -393,6 +406,7 @@
+@@ -393,6 +407,7 @@
  
  static void SWITCH_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window)
  {
@@ -97,14 +102,15 @@ diff --git a/src/video/switch/SDL_switchvideo.c b/src/video/switch/SDL_switchvid
      u32 w = 0, h = 0;
      SDL_WindowData *data = (SDL_WindowData *)window->internal;
      SDL_GLContext ctx = SDL_GL_GetCurrentContext();
-@@ -407,6 +421,11 @@
+@@ -407,6 +422,12 @@
              SDL_EGL_MakeCurrent(_this, data->egl_surface, ctx);
          }
      }
 +#else
-+    // The Vulkan swapchain owns the buffer queue; do not resize it behind WSI.
++    // Update SDL's window coordinates, but leave the native buffer queue to Vulkan.
 +    (void)_this;
-+    (void)window;
++    SDL_SendWindowEvent(window, SDL_EVENT_WINDOW_RESIZED,
++                        window->pending.w, window->pending.h);
 +#endif
  }
  
