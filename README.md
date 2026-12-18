@@ -1,7 +1,9 @@
-# OpeNXCrash
+# PhantomCrash-NX
 
 Switch 1 homebrew fork of [OpenPCrash](https://github.com/wegfawefgawefg/OpenPCrash) by wegfawefgawefg and contributors.
-The [Horizon diagnostic](docs/switch.md) checks SD access and controller input. It does not run the game yet.
+The native Horizon application has reached gameplay on Switch 1. See the [Switch build and hardware handoff](docs/switch.md).
+The experimental target is native 720p60 at stock clocks; stable 60 FPS is not yet verified.
+Existing OpeNXCrash SD paths and application artifact filenames are retained for compatibility.
 The original desktop instructions follow.
 
 # OpenPCrash

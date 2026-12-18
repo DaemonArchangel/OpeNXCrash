@@ -4,6 +4,15 @@
 // the first-run screen show it.
 #include <string>
 
+// Platform-facing identity; desktop binaries retain their upstream name.
+#ifdef __SWITCH__
+inline constexpr const char* application_name = "PhantomCrash-NX";
+inline constexpr const char* application_id = "org.phantomcrash.nx";
+#else
+inline constexpr const char* application_name = "OpenPCrash";
+inline constexpr const char* application_id = "org.openpcrash.OpenPCrash";
+#endif
+
 struct BuildInfo {
     const char* version; // "0.1.0"
     const char* commit;  // "f88b9ec", "-dirty" on the end if built with changes not committed
@@ -12,5 +21,5 @@ struct BuildInfo {
 };
 
 const BuildInfo& build_info();
-// "OpenPCrash 0.1.0 2026-11-12 f88b9ec", or "OpenPCrash 0.1.0 dev"
+// Platform name, version, and release stamp (or "dev").
 std::string build_label();

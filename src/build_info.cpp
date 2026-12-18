@@ -15,7 +15,7 @@ const BuildInfo& build_info() {
 
 std::string build_label() {
     const BuildInfo& info = build_info();
-    std::string label = std::string("OpenPCrash ") + info.version;
+    std::string label = std::string(application_name) + " " + info.version;
     if (!info.release) {
         return label + " dev";
     }

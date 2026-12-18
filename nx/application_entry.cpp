@@ -18,12 +18,13 @@ int main(int argc, char** argv) {
     std::freopen("sdmc:/switch/OpeNXCrash/application-error.log", "w", stderr);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::setvbuf(stderr, nullptr, _IOLBF, 0);
-    std::printf("M5.5 Horizon application startup\n");
+    std::printf("PhantomCrash-NX M5.6 Horizon application startup\n");
     std::printf("Switch input: A/B/X/Y by letter; native name text entry disabled\n");
     std::printf("Switch native sticks, 15%% dead zone; stretched 16:9 UI; console menus\n");
     std::printf("Switch rumble disabled; replacement and hitch timing enabled\n");
     std::printf("Switch UI registry uses cooked metadata\n");
     std::printf("Switch prompts and movie clock generation guard enabled\n");
+    std::printf("Switch presentation target: 1280x720 at 60 FPS, stock clocks\n");
     const Result result = romfsInit();
     if (R_FAILED(result)) {
         std::fprintf(stderr, "ROMFS mount failed: 0x%x\n", unsigned(result));

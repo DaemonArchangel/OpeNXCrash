@@ -1,4 +1,4 @@
-# OpeNXCrash on Switch 1
+# PhantomCrash-NX on Switch 1
 
 ## M1.1 hardware run (0.1.1)
 
@@ -529,6 +529,22 @@ No data conversion, copied game content or new required data files.
 On hardware, allow the title intro to play for at least 15 seconds
 without input, then repeat New Game and let its opening play. Check
 the two captions and return both application logs. The M5.4 logs also
-show replacement fighter loads about 155–384 ms and CPU hitches near
+show replacement fighter loads about 116–384 ms and CPU hitches near
 400 ms during battle; this is a separate storage/streaming optimization
 target, not changed here.
+
+## M5.6 internal identity and 60 FPS experiment
+
+The Horizon application reports PhantomCrash-NX in its NACP title, SDL app
+metadata/window, Vulkan application name and startup/build label. The native
+project retains credit to OpenPCrash. Desktop metadata is unchanged. No GitHub
+repository rename or data/save migration is implied: the application NRO filename
+and existing sdmc:/switch/OpeNXCrash/ paths remain compatible.
+
+Raise the presentation cap from 30 to 60 FPS with 1280x720, FIFO/vsync, full
+render scale, the existing renderer, one frame in flight and stock clocks. The
+world already steps at 60 Hz; no gameplay rates or simulation/hash changes.
+This is a measurement build, not a claim of stable 60 FPS. A 16.67 ms frame
+budget is tighter than the previous 33.33 ms; use the existing perf/hitch
+logs to separate renderer, simulation and asset-loading costs. Test M5.5 at
+30 FPS first to isolate the movie fix, then compare the same gameplay at 60.

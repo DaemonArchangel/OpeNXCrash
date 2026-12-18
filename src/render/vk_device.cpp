@@ -1,6 +1,7 @@
 #include "render/vk_internal.hpp"
 #include "render/vk_sprites.hpp"
 
+#include "build_info.hpp"
 #include "perf_log.hpp"
 
 #include <SDL3/SDL_vulkan.h>
@@ -265,7 +266,7 @@ bool start_vulkan(Renderer& renderer, SDL_Window* window, std::string& error) {
 
     // instance, with what SDL needs for the window's surface
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.pApplicationName = "OpenPCrash";
+    app.pApplicationName = application_name;
     // 1.1 for the negative viewport height (docs/shaders.md, "Conventions")
     app.apiVersion = VK_API_VERSION_1_1;
     Uint32 extension_count = 0;

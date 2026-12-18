@@ -315,8 +315,9 @@ void pc_settings_save(PcHost& host) {
 
 void pc_settings_apply(PcHost& host, bool window) {
 #ifdef __SWITCH__
-    // First native application bring-up: target 720p30 at stock clocks.
-    host.settings.frame_cap = 30;
+    // M5.6: target the display's 60 Hz refresh at native resolution and stock clocks.
+    // The fixed 60 Hz simulation is unchanged.
+    host.settings.frame_cap = 60;
     host.settings.render.vsync = true;
     host.settings.render.render_scale = 100;
     host.settings.render.fit_43 = false;

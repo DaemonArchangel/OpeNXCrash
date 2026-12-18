@@ -57,7 +57,7 @@ int main(int argc, char** argv) {
     }
 
     // init the run log (src/run_log.hpp): this run's SDL_Log lines in a file in the per-user folder
-    SDL_SetAppMetadata("OpenPCrash", build_info().version, "org.openpcrash.OpenPCrash");
+    SDL_SetAppMetadata(application_name, build_info().version, application_id);
     run_log_start(argc, argv);
     SDL_Log("%s", build_label().c_str());
     // the bug reports, with the player's yes (src/report): none from a capture
@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
 #else
     constexpr SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
 #endif
-    SDL_Window* window = SDL_CreateWindow("OpenPCrash", state.options.width,
+    SDL_Window* window = SDL_CreateWindow(application_name, state.options.width,
                                           state.options.height, flags);
     if (!window) {
         std::fprintf(stderr, "window: %s\n", SDL_GetError());
@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
     // files in the user's folder (PHANTOMCRASH_GUBSY_ROOT overrides it, for headless runs)
     GubsyRuntime gubsy;
     GubsyAppConfig gubsy_config;
-    gubsy_config.window_title = "OpenPCrash";
+    gubsy_config.window_title = application_name;
     if (const char* root = std::getenv("PHANTOMCRASH_GUBSY_ROOT")) {
         gubsy_config.data_root = root;
     } else if (const std::string prefs = user_folder_path(); !prefs.empty()) {
