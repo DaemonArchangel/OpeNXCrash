@@ -62,7 +62,9 @@ struct TalkScript {
     std::vector<GlyphText> lines;
 };
 
-bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& error);
+struct Pack;
+bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& error,
+                    const Pack* pack = nullptr);
 // name: a script name (talk_5b, bark_2c4b60, bio_..., maker_...) or a talk state (0x5b)
 bool load_talk_script(TalkScript& script, const TalkFont& font, const std::string& data_dir,
                       const std::string& name, std::string& error);

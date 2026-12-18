@@ -475,3 +475,24 @@ lifetime changes in this comparison build.
 Hardware check: vibration must be absent even when hit with the saved
 option enabled; repeat a comparable fight and send both app logs, paying
 attention to replacement arrival and frame-time spikes.
+
+## M5.4 cooked UI startup recovery
+
+M5.3 hardware log from 2026-12-18 ends at
+`start: can't open sdmc:/switch/OpeNXCrash/data/ui/images.sexp`.
+Renderer, audio, input and the 408-pack index initialized; the
+application returned status 1 and completed Horizon shutdown. This is
+a missing/unreadable loose metadata file, not a proven rumble or
+renderer regression. M5.2 had previously reached live gameplay.
+
+On Horizon, pass the already validated core pack into the existing
+sprite-registry reader. Load the packed portraits layout when indexed,
+and prefer the packed font map with loose fallback for older packs.
+The original loose metadata reader remains available on desktop.
+The registry's manifest still requires the user's loose manifest.sexp;
+other remaining loose dependencies are not removed in this build.
+No user files are generated, replaced, or repaired automatically.
+Keep M5.3's disabled vibration and diagnostics. Hardware check: valid
+cooked packs with the loose images.sexp absent should reach the title.
+If any other loose file is unreadable, restore it from the same
+original extraction matching the cooked packs.

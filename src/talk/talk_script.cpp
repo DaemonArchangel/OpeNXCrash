@@ -1,6 +1,7 @@
 #include "talk/talk_script.hpp"
 
 #include "cook/sexp_read.hpp"
+#include "assets/pack_sexp.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -161,9 +162,11 @@ void read_command(TalkScript& script, const TalkFont& font,
 
 } // namespace
 
-bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& error) {
+bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& error,
+                    const Pack* pack) {
     gsexp::ParseResult parsed;
-    if (!parse_sexp_file(data_dir + "/text/font.sexp", parsed, error)) {
+    if (pack ? !pack_sexp(*pack, "text/font.sexp", parsed, error)
+             : !parse_sexp_file(data_dir + "/text/font.sexp", parsed, error)) {
         return false;
     }
     for (std::size_t i = 0; i < parsed.root_count(); ++i) {

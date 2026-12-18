@@ -230,6 +230,15 @@ bool load_ui_data(UiData& data, PackLibrary& packs, const std::string& data_dir,
         data.image_file[static_cast<std::size_t>(id)] =
             "ui/images/" + form.get_string("file").value_or("");
     }
+#ifdef __SWITCH__
+    // Prefer the core's font map, just as with the image registry.
+    if (load_talk_font(data.font, data_dir, error, &packs.core)) {
+        return true;
+    }
+    // Old packs might not have the font map; retain the loose-data path for them.
+    data.font = TalkFont{};
+    error.clear();
+#endif
     return load_talk_font(data.font, data_dir, error);
 }
 

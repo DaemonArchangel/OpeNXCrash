@@ -1,6 +1,7 @@
 #include "talk/sprite_registry.hpp"
 
 #include "cook/sexp_read.hpp"
+#include "assets/pack_sexp.hpp"
 
 #include <algorithm>
 
@@ -10,9 +11,19 @@ int nth(gsexp::Node field, int n) {
     return atom_int(field.child_at(static_cast<std::size_t>(n) + 1));
 }
 
-bool load_images(SpriteRegistry& registry, const std::string& data_dir, std::string& error) {
+// A cooked provider is optional; standalone desktop tools retain their loose-data reader.
+bool read_registry_table(const std::string& data_dir, const char* path, const Pack* pack,
+                         gsexp::ParseResult& parsed, std::string& error) {
+    if (pack) {
+        return pack_sexp(*pack, path, parsed, error);
+    }
+    return parse_sexp_file(data_dir + "/" + path, parsed, error);
+}
+
+bool load_images(SpriteRegistry& registry, const std::string& data_dir, std::string& error,
+                 const Pack* pack) {
     gsexp::ParseResult parsed;
-    if (!parse_sexp_file(data_dir + "/ui/images.sexp", parsed, error)) {
+    if (!read_registry_table(data_dir, "ui/images.sexp", pack, parsed, error)) {
         return false;
     }
     for (std::size_t i = 0; i < parsed.root_count(); ++i) {
@@ -41,9 +52,10 @@ bool load_images(SpriteRegistry& registry, const std::string& data_dir, std::str
     return true;
 }
 
-bool load_portraits(SpriteRegistry& registry, const std::string& data_dir, std::string& error) {
+bool load_portraits(SpriteRegistry& registry, const std::string& data_dir, std::string& error,
+                    const Pack* pack) {
     gsexp::ParseResult parsed;
-    if (!parse_sexp_file(data_dir + "/ui/layouts/portraits.sexp", parsed, error)) {
+    if (!read_registry_table(data_dir, "ui/layouts/portraits.sexp", pack, parsed, error)) {
         return false;
     }
     for (std::size_t i = 0; i < parsed.root_count(); ++i) {
@@ -162,8 +174,10 @@ void sort_quads(Draw2D& draw) {
 }
 
 bool load_sprite_registry(SpriteRegistry& registry, const std::string& data_dir,
-                          std::string& error) {
-    return load_images(registry, data_dir, error) && load_portraits(registry, data_dir, error) &&
+                          std::string& error, const Pack* images_pack,
+                          const Pack* portraits_pack) {
+    return load_images(registry, data_dir, error, images_pack) &&
+           load_portraits(registry, data_dir, error, portraits_pack) &&
            load_texture_sets(registry, data_dir, error);
 }
 

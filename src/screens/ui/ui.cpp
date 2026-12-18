@@ -123,10 +123,23 @@ bool init_ui(Ui& ui, Renderer& renderer, PackLibrary& packs, Audio* audio,
              const std::string& data_dir, std::string& error) {
     ui.renderer = &renderer;
     ui.audio = audio;
-    if (!load_ui_data(ui.data, packs, data_dir, error) ||
-        !load_sprite_registry(ui.registry, data_dir, error)) {
+    if (!load_ui_data(ui.data, packs, data_dir, error)) {
         return false;
     }
+#ifdef __SWITCH__
+    // The core has already supplied ui/images.sexp to load_ui_data. Reuse the same
+    // registered metadata, rather than require a duplicate loose file on the SD card.
+    const Pack* portraits = ui_pack_for(ui.data, "ui/layouts/portraits.sexp");
+    if (!load_sprite_registry(ui.registry, data_dir, error, &packs.core, portraits)) {
+        return false;
+    }
+    std::fprintf(stderr, "ui: registry loaded from cooked metadata (portraits: %s)\n",
+                 portraits ? "pack" : "loose");
+#else
+    if (!load_sprite_registry(ui.registry, data_dir, error)) {
+        return false;
+    }
+#endif
     // the port's widescreen anchors (docs/screens.md "Widescreen"); without them all stays boxed.
     // PHANTOMCRASH_DEV_ANCHOR_FILE (port-only) reads another file, for trying rules
     std::string anchor_error;

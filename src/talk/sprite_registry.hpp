@@ -49,8 +49,10 @@ struct SlotBindings {
     std::map<int, std::string> files;
 };
 
+struct Pack;
 bool load_sprite_registry(SpriteRegistry& registry, const std::string& data_dir,
-                          std::string& error);
+                          std::string& error, const Pack* images_pack = nullptr,
+                          const Pack* portraits_pack = nullptr);
 // texture_set_load: a set's textures into its descriptor's slots (from the manifest), or into
 // first_slot when given (portraits load at 534 + bias)
 bool bind_texture_set(SlotBindings& bindings, const SpriteRegistry& registry, int asset,
