@@ -7,7 +7,7 @@ namespace fs = std::filesystem;
 
 std::string user_folder_path() {
 #ifdef __SWITCH__
-    return "sdmc:/switch/OpeNXCrash/appdata/";
+    return "sdmc:/switch/PhantomCrash-NX/appdata/";
 #else
     char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app);
     const std::string path = prefs ? prefs : "";
@@ -18,7 +18,7 @@ std::string user_folder_path() {
 
 std::string user_folder_migrate() {
 #ifdef __SWITCH__
-    // Never migrate or delete desktop-style user folders on the SD card.
+    // The M5.9 SD directory rename is manual; never move or delete existing saves here.
     return "";
 #else
     // the new folder (SDL_GetPrefPath makes it, so a new one is there and empty) and the old one

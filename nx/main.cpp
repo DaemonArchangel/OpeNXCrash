@@ -4,10 +4,10 @@
 #include <sys/stat.h>
 #include <switch.h>
 
-static constexpr char root[] = "sdmc:/switch/OpeNXCrash";
-static constexpr char core[] = "sdmc:/switch/OpeNXCrash/cooked/core.pack";
-static constexpr char detail_path[] = "sdmc:/switch/OpeNXCrash/packs.log";
-static constexpr char log_path[] = "sdmc:/switch/OpeNXCrash/boot.log";
+static constexpr char root[] = "sdmc:/switch/PhantomCrash-NX";
+static constexpr char core[] = "sdmc:/switch/PhantomCrash-NX/cooked/core.pack";
+static constexpr char detail_path[] = "sdmc:/switch/PhantomCrash-NX/packs.log";
+static constexpr char log_path[] = "sdmc:/switch/PhantomCrash-NX/boot.log";
 
 static std::string memory_used() {
     u64 used = 0;
@@ -38,26 +38,26 @@ static bool progress(unsigned done, unsigned total) {
 
 static void scan(unsigned pass) {
     consoleClear();
-    std::printf("OpeNXCrash 0.1.2  |  Horizon diagnostics\nBased on OpenPCrash by wegfawefgawefg\n");
+    std::printf("PhantomCrash-NX 0.1.2  |  Horizon diagnostics\nBased on OpenPCrash by wegfawefgawefg\n");
     std::printf("%s\nScanning...\n", core);
     consoleUpdate(nullptr);
     const auto before = memory_used();
     FILE* detail = std::fopen(detail_path, pass == 1 ? "w" : "a");
     if (detail) {
-        std::fprintf(detail, "OpeNXCrash 0.1.2 scan %u\n", pass);
+        std::fprintf(detail, "PhantomCrash-NX 0.1.2 scan %u\n", pass);
         std::fflush(detail);
     }
     const auto result = inspect_core(core, detail, progress);
     if (detail) std::fclose(detail);
     consoleClear();
-    std::printf("OpeNXCrash 0.1.2\n");
+    std::printf("PhantomCrash-NX 0.1.2\n");
     const auto after = memory_used();
     std::printf("%s\n", result.c_str());
     FILE* log = std::fopen(log_path, pass == 1 ? "w" : "a");
     bool saved = false;
     if (log) {
         const int written = std::fprintf(log,
-            "OpeNXCrash 0.1.2 scan %u\n%s\n%s\nProcess bytes before %s after %s\n",
+            "PhantomCrash-NX 0.1.2 scan %u\n%s\n%s\nProcess bytes before %s after %s\n",
             pass, core, result.c_str(), before.c_str(), after.c_str());
         saved = std::fclose(log) == 0 && written > 0;
     }

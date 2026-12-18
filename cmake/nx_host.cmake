@@ -46,14 +46,14 @@ if(PHANTOMCRASH_NX_NVK)
     target_compile_definitions(nx_host PRIVATE PHANTOMCRASH_NX_NVK=1)
     target_sources(nx_host PRIVATE nx/nvk_elf_compat.c)
     include(cmake/renderer.cmake)
-    set(nx_host_name OpeNXCrash-nvk)
-    set(nx_host_title "OpeNXCrash NVK Host")
+    set(nx_host_name PhantomCrash-NX-nvk)
+    set(nx_host_title "PhantomCrash-NX NVK Host")
     set(nx_host_version 0.4.1)
     if(PHANTOMCRASH_NX_RUNTIME)
         target_compile_definitions(nx_host PRIVATE PHANTOMCRASH_NX_RUNTIME=1)
         target_link_libraries(nx_host PRIVATE gubsy::engine)
-        set(nx_host_name OpeNXCrash-runtime)
-        set(nx_host_title "OpeNXCrash Runtime Host")
+        set(nx_host_name PhantomCrash-NX-runtime)
+        set(nx_host_title "PhantomCrash-NX Runtime Host")
         set(nx_host_version 0.4.2)
     endif()
     add_custom_command(TARGET nx_host POST_BUILD
@@ -65,9 +65,9 @@ if(PHANTOMCRASH_NX_NVK)
         VERBATIM)
 else()
 add_custom_command(TARGET nx_host POST_BUILD
-    COMMAND nacptool --create "OpeNXCrash Host" "DaemonArchangel" 0.4.0
-        "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-host.nacp"
-    COMMAND elf2nro $<TARGET_FILE:nx_host> "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-host.nro"
-        --nacp=${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-host.nacp
+    COMMAND nacptool --create "PhantomCrash-NX Host" "DaemonArchangel" 0.4.0
+        "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-host.nacp"
+    COMMAND elf2nro $<TARGET_FILE:nx_host> "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-host.nro"
+        --nacp=${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-host.nacp
     VERBATIM)
 endif()

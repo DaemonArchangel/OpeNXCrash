@@ -72,7 +72,7 @@ void save_image_put(const SaveImage& image, World& world, MachineOptions& machin
 
 std::string save_dir_default() {
 #ifdef __SWITCH__
-    return "sdmc:/switch/OpeNXCrash/appdata/saves";
+    return "sdmc:/switch/PhantomCrash-NX/appdata/saves";
 #else
     std::string dir;
     if (char* prefs = SDL_GetPrefPath(user_folder_org, user_folder_app)) {

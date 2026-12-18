@@ -150,6 +150,12 @@ bool hud_init(HudView& hud, Ui& ui, const World& world, std::string& error) {
     hud.scenes = HudScenes{};
     hud.barks.running = false;
     hud.barks.pending.fill(0x23);
+#ifdef __SWITCH__
+    if (!warm_bark_scripts(ui.data.font, ui.data.data_dir, error)) {
+        std::fprintf(stderr, "bark script cache: %s\n", error.c_str());
+        error.clear();
+    }
+#endif
     if (!bark_tables_load(hud.barks.tables, ui.data.packs->core, error)) {
         std::fprintf(stderr, "hud: %s\n", error.c_str()); // no barks, the fight goes on
         error.clear();

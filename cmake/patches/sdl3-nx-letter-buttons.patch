@@ -21,7 +21,7 @@
 -        /*
 -         * This is as they are physically.
 -         */
-+        /* OpeNXCrash uses Xbox action letters, not face-button positions. */
++        /* PhantomCrash-NX uses Xbox action letters, not face-button positions. */
          .a             = {.kind = EMappingKind_Button, .target =   0},
          .b             = {.kind = EMappingKind_Button, .target =   1},
          .x             = {.kind = EMappingKind_Button, .target =   2},

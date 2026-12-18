@@ -68,6 +68,10 @@ bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& er
 // name: a script name (talk_5b, bark_2c4b60, bio_..., maker_...) or a talk state (0x5b)
 bool load_talk_script(TalkScript& script, const TalkFont& font, const std::string& data_dir,
                       const std::string& name, std::string& error);
+#ifdef __SWITCH__
+// Preload the combat dialogue group at HUD setup; failure leaves ordinary loading available.
+bool warm_bark_scripts(const TalkFont& font, const std::string& data_dir, std::string& error);
+#endif
 // UTF-8 with the text markup ({c:ffeeee66}, {player}, \n...) to glyph tokens, -1 ended
 GlyphText glyphs_from_text(const TalkFont& font, const std::string& text);
 // the portrait actors by the stems the scripts name them with (progression.md, "The cast")

@@ -12,20 +12,20 @@ int nx_application_main(int argc, char** argv);
 
 int main(int argc, char** argv) {
     mkdir("sdmc:/switch", 0755);
-    mkdir("sdmc:/switch/OpeNXCrash", 0755);
-    mkdir("sdmc:/switch/OpeNXCrash/appdata", 0755);
-    std::freopen("sdmc:/switch/OpeNXCrash/application.log", "w", stdout);
-    std::freopen("sdmc:/switch/OpeNXCrash/application-error.log", "w", stderr);
+    mkdir("sdmc:/switch/PhantomCrash-NX", 0755);
+    mkdir("sdmc:/switch/PhantomCrash-NX/appdata", 0755);
+    std::freopen("sdmc:/switch/PhantomCrash-NX/application.log", "w", stdout);
+    std::freopen("sdmc:/switch/PhantomCrash-NX/application-error.log", "w", stderr);
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::setvbuf(stderr, nullptr, _IOLBF, 0);
-    std::printf("PhantomCrash-NX M5.8 Horizon application startup\n");
+    std::printf("PhantomCrash-NX M5.9 Horizon application startup\n");
     std::printf("Switch input: A/B/X/Y by letter; native name text entry disabled\n");
     std::printf("Switch native sticks, 15%% dead zone; stretched 16:9 UI; console menus\n");
     std::printf("Switch rumble disabled; replacement and hitch timing enabled\n");
     std::printf("Switch UI registry uses cooked metadata\n");
     std::printf("Switch original title caption, - Skip and movie clock generation guard enabled\n");
     std::printf("Switch presentation target: 1280x720 at 60 FPS, stock clocks\n");
-    std::printf("Switch loading atlas playback with fallback; 32 MiB idle pack cache\n");
+    std::printf("Switch loading atlas; 32 MiB idle pack cache; asynchronous replacement loading\n");
     const Result result = romfsInit();
     if (R_FAILED(result)) {
         std::fprintf(stderr, "ROMFS mount failed: 0x%x\n", unsigned(result));

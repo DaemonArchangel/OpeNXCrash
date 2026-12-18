@@ -23,6 +23,7 @@ struct PackLibrary {
     };
     std::map<std::string, IdlePack> idle;
     std::size_t idle_bytes = 0;
+    std::size_t idle_budget = 32 * 1024 * 1024;
     std::uint64_t cache_age = 0, cache_hits = 0, cache_misses = 0, cache_evictions = 0;
     std::uint64_t cache_saved_bytes = 0;
 #endif

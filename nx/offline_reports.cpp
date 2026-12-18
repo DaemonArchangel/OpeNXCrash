@@ -22,5 +22,5 @@ bool report_send(const char* kind, const std::string& message, const std::string
 std::string report_send_manual(const std::string&, const std::string&, const std::string&) {
     return "Remote reporting is unavailable on Horizon";
 }
-std::string report_shot_path() { return "sdmc:/switch/OpeNXCrash/appdata/report-shot.png"; }
+std::string report_shot_path() { return "sdmc:/switch/PhantomCrash-NX/appdata/report-shot.png"; }
 void report_crash_on_purpose() {}

@@ -402,8 +402,8 @@ void shutdown(Graphics& g) {
 
 int main() {
     mkdir("sdmc:/switch", 0755);
-    mkdir("sdmc:/switch/OpeNXCrash", 0755);
-    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/graphics.log", "w");
+    mkdir("sdmc:/switch/PhantomCrash-NX", 0755);
+    FILE* log = std::fopen("sdmc:/switch/PhantomCrash-NX/graphics.log", "w");
     if (!log) return 1;
     std::setvbuf(log, nullptr, _IOLBF, 0);
     std::fprintf(log, "M3.3 reusable 3D renderer 0.3.3 (procedural geometry; no game assets)\n");

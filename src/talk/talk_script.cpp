@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 namespace {
 
@@ -160,6 +161,37 @@ void read_command(TalkScript& script, const TalkFont& font,
     script.commands.push_back(command);
 }
 
+void read_script_node(TalkScript& script, const TalkFont& font,
+                      const std::map<std::string, std::string>& lines, gsexp::Node node) {
+    script = TalkScript{};
+    script.name = std::string(node.child_at(1).text());
+    const gsexp::Node state = gsexp::FormView(node).find("state");
+    script.state = state.valid() ? atom_int(state.child_at(1)) : -1;
+    for (gsexp::Node child : node.children()) {
+        if (child.is_list()) {
+            read_command(script, font, lines, child);
+        }
+    }
+    if (script.commands.empty() || script.commands.back().type != op_end) {
+        script.commands.push_back(TalkCommand{});
+    }
+}
+
+#ifdef __SWITCH__
+// Cooked script commands in memory, derived only from the user's installed text/script files.
+// A single group is cached; no per-bark SD read, full-file parse or retained syntax tree.
+struct BarkCache {
+    std::string dir;
+    std::map<std::string, TalkScript> scripts;
+    bool ready = false;
+};
+
+BarkCache& bark_cache() {
+    static BarkCache cache;
+    return cache;
+}
+#endif
+
 } // namespace
 
 bool load_talk_font(TalkFont& font, const std::string& data_dir, std::string& error,
@@ -241,6 +273,37 @@ int portrait_actor_index(const std::string& stem) {
     return std::atoi(stem.c_str()); // the scripts family writes an unnamed actor as its number
 }
 
+#ifdef __SWITCH__
+bool warm_bark_scripts(const TalkFont& font, const std::string& data_dir, std::string& error) {
+    BarkCache& cache = bark_cache();
+    if (cache.ready && cache.dir == data_dir) {
+        return true;
+    }
+    std::map<std::string, std::string> lines;
+    gsexp::ParseResult parsed;
+    if (!load_lines(lines, data_dir + "/text/bark.sexp", error) ||
+        !parse_sexp_file(data_dir + "/scripts/bark.sexp", parsed, error)) {
+        return false;
+    }
+    BarkCache loaded;
+    loaded.dir = data_dir;
+    for (std::size_t i = 0; i < parsed.root_count(); ++i) {
+        const gsexp::Node node = parsed.root(i);
+        if (!node.is_list() || node.child_count() < 2 || !node.head().is_atom("script")) {
+            continue;
+        }
+        TalkScript script;
+        read_script_node(script, font, lines, node);
+        const std::string key = script.name;
+        loaded.scripts.emplace(key, std::move(script));
+    }
+    loaded.ready = true;
+    cache = std::move(loaded);
+    std::printf("bark script cache: %zu scripts decoded at load\n", cache.scripts.size());
+    return true;
+}
+#endif
+
 bool load_talk_script(TalkScript& script, const TalkFont& font, const std::string& data_dir,
                       const std::string& name_in, std::string& error) {
     // a state number names its talk
@@ -251,6 +314,18 @@ bool load_talk_script(TalkScript& script, const TalkFont& font, const std::strin
         name = buffer;
     }
     const std::string group = group_of(name);
+#ifdef __SWITCH__
+    if (group == "bark" && warm_bark_scripts(font, data_dir, error)) {
+        const auto& scripts = bark_cache().scripts;
+        const auto found = scripts.find(name);
+        if (found != scripts.end()) {
+            script = found->second;
+            return true;
+        }
+        error = "no script " + name + " in " + data_dir + "/scripts/bark.sexp";
+        return false;
+    }
+#endif
     const std::string file = data_dir + "/scripts/" + (group == "talk" ? name : group) + ".sexp";
 
     std::map<std::string, std::string> lines;
@@ -264,18 +339,7 @@ bool load_talk_script(TalkScript& script, const TalkFont& font, const std::strin
         if (!node.is_list() || !node.head().is_atom("script") || node.child_at(1).text() != name) {
             continue;
         }
-        script = TalkScript{};
-        script.name = name;
-        const gsexp::Node state = gsexp::FormView(node).find("state");
-        script.state = state.valid() ? atom_int(state.child_at(1)) : -1;
-        for (gsexp::Node child : node.children()) {
-            if (child.is_list()) {
-                read_command(script, font, lines, child);
-            }
-        }
-        if (script.commands.empty() || script.commands.back().type != op_end) {
-            script.commands.push_back(TalkCommand{});
-        }
+        read_script_node(script, font, lines, node);
         return true;
     }
     error = "no script " + name + " in " + file;

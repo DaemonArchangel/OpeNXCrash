@@ -116,8 +116,8 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DPHANTOMCRASH_NX_APP=ON -DPHANTOMCRASH_NX_NVK_SDK="$PWD/sdk/nvk" -DCMAKE_BUILD_TYPE=Release
           cmake --build build-nx-nvk --target phantomcrash --parallel 4 -- -k
-          test -s build-nx-nvk/OpeNXCrash-application.nro
-          test "$(dd if=build-nx-nvk/OpeNXCrash-application.nro bs=1 skip=16 count=4 status=none)" = NRO0
+          test -s build-nx-nvk/PhantomCrash-NX.nro
+          test "$(dd if=build-nx-nvk/PhantomCrash-NX.nro bs=1 skip=16 count=4 status=none)" = NRO0
       - name: Save compiler cache
         if: always()
         uses: actions/cache/save@v4
@@ -126,7 +126,7 @@ jobs:
           key: switch-nvk-ccache-v1-${{ github.sha }}
       - uses: actions/upload-artifact@v4
         with:
-          name: OpeNXCrash-application
-          path: build-nx-nvk/OpeNXCrash-application.nro
+          name: PhantomCrash-NX
+          path: build-nx-nvk/PhantomCrash-NX.nro
           if-no-files-found: error
           retention-days: 30

@@ -24,9 +24,9 @@
 #include <sys/stat.h>
 
 namespace {
-constexpr char root[] = "sdmc:/switch/OpeNXCrash";
-constexpr char data_path[] = "sdmc:/switch/OpeNXCrash/data";
-constexpr char cooked_path[] = "sdmc:/switch/OpeNXCrash/cooked";
+constexpr char root[] = "sdmc:/switch/PhantomCrash-NX";
+constexpr char data_path[] = "sdmc:/switch/PhantomCrash-NX/data";
+constexpr char cooked_path[] = "sdmc:/switch/PhantomCrash-NX/cooked";
 
 void SDLCALL write_log(void* user, int category, SDL_LogPriority priority,
                        const char* message) {
@@ -57,7 +57,7 @@ struct Display {
 
 bool start_display(Display& display, FILE* log) {
 #ifdef PHANTOMCRASH_NX_NVK
-    display.window = SDL_CreateWindow("OpeNXCrash NVK Host", 1280, 720, SDL_WINDOW_VULKAN);
+    display.window = SDL_CreateWindow("PhantomCrash-NX NVK Host", 1280, 720, SDL_WINDOW_VULKAN);
     if (!stage(log, "SDL Vulkan window", display.window != nullptr)) return false;
     std::fprintf(log, "existing renderer initialization begin\n");
     std::fflush(log);
@@ -73,7 +73,7 @@ bool start_display(Display& display, FILE* log) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    display.window = SDL_CreateWindow("OpeNXCrash Host", 1280, 720, SDL_WINDOW_OPENGL);
+    display.window = SDL_CreateWindow("PhantomCrash-NX Host", 1280, 720, SDL_WINDOW_OPENGL);
     if (!stage(log, "SDL window", display.window != nullptr)) return false;
     display.context = SDL_GL_CreateContext(display.window);
     if (!stage(log, "SDL GL context", display.context != nullptr)) return false;
@@ -139,7 +139,7 @@ int run(FILE* log) {
         for (int i = 0; i < MIX_GetNumAudioDecoders(); ++i)
             std::fprintf(log, "decoder: %s\n", MIX_GetAudioDecoder(i));
     }
-    const char* const runtime_path = "sdmc:/switch/OpeNXCrash/runtime-probe";
+    const char* const runtime_path = "sdmc:/switch/PhantomCrash-NX/runtime-probe";
     mkdir(runtime_path, 0755);
     GubsyAppConfig config;
     config.project_root = runtime_path;
@@ -156,7 +156,7 @@ int run(FILE* log) {
                                   S_ISDIR(data_stat.st_mode));
     std::fprintf(log, "Gubsy profiles=%zu data_root=%s\n",
                  gubsy_get_binds_profiles(*runtime).size(), config.data_root.c_str());
-    const char* const capture_path = "sdmc:/switch/OpeNXCrash/runtime-capture.png";
+    const char* const capture_path = "sdmc:/switch/PhantomCrash-NX/runtime-capture.png";
     std::remove(capture_path);
     const bool captured = visual && paint(display, 0.05f, 0.42f, 0.11f, capture_path);
     stage(log, "Vulkan capture to PNG", captured);
@@ -248,11 +248,11 @@ int main() {
     mkdir("sdmc:/switch", 0755);
     mkdir(root, 0755);
 #if defined(PHANTOMCRASH_NX_RUNTIME)
-    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/runtime-host.log", "w");
+    FILE* log = std::fopen("sdmc:/switch/PhantomCrash-NX/runtime-host.log", "w");
 #elif defined(PHANTOMCRASH_NX_NVK)
-    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/nvk-host.log", "w");
+    FILE* log = std::fopen("sdmc:/switch/PhantomCrash-NX/nvk-host.log", "w");
 #else
-    FILE* log = std::fopen("sdmc:/switch/OpeNXCrash/host.log", "w");
+    FILE* log = std::fopen("sdmc:/switch/PhantomCrash-NX/host.log", "w");
 #endif
     if (!log) return 1;
     std::setvbuf(log, nullptr, _IOLBF, 0);

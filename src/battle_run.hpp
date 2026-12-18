@@ -22,6 +22,9 @@
 #include "world/game_state.hpp"
 #include "world/inputs.hpp"
 
+#ifdef __SWITCH__
+#include <future>
+#endif
 #include <memory>
 #include <string>
 
@@ -32,9 +35,31 @@ struct PackLibrary;
 struct Audio;
 struct Ui;
 
+#ifdef __SWITCH__
+// Separate pack ownership: the background loader must never touch the main pack map or GPU.
+struct ReplacementWorker {
+    PackLibrary packs;
+    bool initialized = false;
+    ReplacementWorker() { packs.idle_budget = 16 * 1024 * 1024; }
+};
+
+struct ReplacementJob {
+    int slot = -1, rig = -1;
+    std::uint64_t started = 0;
+    MechParts mech;
+    MechLoad load;
+    std::string error;
+    std::future<bool> read; // destroyed first (joins before the buffers and worker are released)
+};
+#endif
+
 struct BattleRun {
     bool active = false;
     std::unique_ptr<Scenery> scenery;
+#ifdef __SWITCH__
+    std::unique_ptr<ReplacementWorker> replacement_worker;
+    std::unique_ptr<ReplacementJob> replacement_job;
+#endif
     StageAudio stage_audio;
     CombatSounds combat_sounds; // the weapons' sounds (src/view/combat_sounds.hpp)
     FighterSounds fighter_sounds; // the fighters' own (src/view/fighter_sounds.hpp)

@@ -19,8 +19,6 @@ CookOptions options_of(const PackLibrary& library) {
 #else
 namespace {
 
-constexpr std::size_t idle_budget = 32 * 1024 * 1024;
-
 bool cacheable(const std::string& name) {
     for (const char* prefix : {"stage_", "body_", "leg_", "arm_", "back_", "paint_"}) {
         if (name.compare(0, std::char_traits<char>::length(prefix), prefix) == 0) {
@@ -176,8 +174,8 @@ void pack_close(PackLibrary& library, const std::string& name) {
         return;
     }
     const std::size_t bytes = found->second->owned.capacity();
-    if (cacheable(name) && bytes > 0 && bytes <= idle_budget) {
-        while (library.idle_bytes > idle_budget - bytes && !library.idle.empty()) {
+    if (cacheable(name) && bytes > 0 && bytes <= library.idle_budget) {
+        while (library.idle_bytes > library.idle_budget - bytes && !library.idle.empty()) {
             evict_idle(library);
         }
         library.idle[name] = {std::move(found->second), ++library.cache_age};

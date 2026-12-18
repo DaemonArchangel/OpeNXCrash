@@ -3,7 +3,10 @@
 Switch 1 homebrew fork of [OpenPCrash](https://github.com/wegfawefgawefg/OpenPCrash) by wegfawefgawefg and contributors.
 The native Horizon application has reached gameplay on Switch 1. See the [Switch build and hardware handoff](docs/switch.md).
 The experimental target is native 720p60 at stock clocks; stable 60 FPS is not yet verified.
-Existing OpeNXCrash SD paths and application artifact filenames are retained for compatibility.
+For M5.9 and later, install `PhantomCrash-NX.nro` in `sdmc:/switch/PhantomCrash-NX/`,
+alongside your existing `cooked/`, `data/`, optional `assets/` and `appdata/` (saves and
+settings). Rename the entire old `OpeNXCrash` directory, not only its NRO; back it up first.
+The application does not automatically move or overwrite existing saves.
 The original desktop instructions follow.
 
 # OpenPCrash

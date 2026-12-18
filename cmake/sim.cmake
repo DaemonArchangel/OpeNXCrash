@@ -47,9 +47,9 @@ if(PHANTOMCRASH_NX_SIM)
     target_link_libraries(pc_sim PRIVATE nx)
     set_target_properties(pc_sim PROPERTIES SUFFIX ".elf")
     add_custom_command(TARGET pc_sim POST_BUILD
-        COMMAND nacptool --create OpeNXCrash-sim "DaemonArchangel / OpenPCrash" 0.2.0
-                "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nacp"
-        COMMAND elf2nro $<TARGET_FILE:pc_sim> "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nro"
-                --nacp=${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-sim.nacp
+        COMMAND nacptool --create PhantomCrash-NX-sim "DaemonArchangel / OpenPCrash" 0.2.0
+                "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-sim.nacp"
+        COMMAND elf2nro $<TARGET_FILE:pc_sim> "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-sim.nro"
+                --nacp=${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX-sim.nacp
         VERBATIM)
 endif()

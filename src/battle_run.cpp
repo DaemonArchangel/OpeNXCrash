@@ -27,6 +27,10 @@
 #include "world/world_hash.hpp"
 
 #include <algorithm>
+#ifdef __SWITCH__
+#include <chrono>
+#include <exception>
+#endif
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif
@@ -174,6 +178,63 @@ struct BattleLoading {
             // loop still owns the normal renderer-error handling path.
             renderer.loading_checkpoint = nullptr;
             std::fprintf(stderr, "loading presentation: draw failed\n");
+        }
+    }
+};
+
+// Only CPU and read-only SD operations here; the renderer and world remain on the main thread.
+bool begin_replacement(BattleRun& run, const PackLibrary& source, int slot, int rig) {
+    try {
+        if (!run.replacement_worker) {
+            run.replacement_worker = std::make_unique<ReplacementWorker>();
+        }
+        auto job = std::make_unique<ReplacementJob>();
+        job->slot = slot;
+        job->rig = rig;
+        job->started = perf_now();
+        auto* pending = job.get();
+        auto* worker = run.replacement_worker.get();
+        const auto* scenery = run.scenery.get();
+        job->read = std::async(std::launch::async,
+            [pending, worker, scenery, data = source.data_dir, cooked = source.cooked_dir] {
+                if (!worker->initialized) {
+                    if (!packs_start(worker->packs, data, cooked, pending->error)) {
+                        return false;
+                    }
+                    worker->initialized = true;
+                }
+                if (!mech_load_open(pending->mech, pending->load, scenery->fighters,
+                                    pending->rig, scenery->manifest, worker->packs, pending->error)) {
+                    return false;
+                }
+                if (!mech_load_read(pending->mech, pending->load)) {
+                    pending->error = pending->load.error;
+                    return false;
+                }
+                return true;
+            });
+        run.replacement_job = std::move(job);
+        return true;
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "replacement worker: %s\n", e.what());
+        return false;
+    }
+}
+
+struct BattleStepProfile {
+    std::uint64_t started = perf_now(), last = started;
+    double ms[8] = {};
+    void mark(int i) {
+        const std::uint64_t now = perf_now();
+        ms[i] = static_cast<double>(now - last) * 1e-6;
+        last = now;
+    }
+    void finish(unsigned long long step) const {
+        const double total = static_cast<double>(last - started) * 1e-6;
+        if (total >= 40.0) {
+            std::fprintf(stderr, "perf step detail: tick=%llu total=%.2f pre=%.2f world=%.2f "
+                         "replay=%.2f pose=%.2f hud=%.2f effects=%.2f audio=%.2f replacement=%.2f ms\n",
+                         step, total, ms[0], ms[1], ms[2], ms[3], ms[4], ms[5], ms[6], ms[7]);
         }
     }
 };
@@ -343,9 +404,36 @@ bool battle_run_start(BattleRun& run, State& state, FrontEnd& fe, Ui& ui, Render
     return true;
 }
 
+namespace {
+
+void replacement_sync(BattleRun& run, Renderer& renderer, PackLibrary& packs, int slot, int rig) {
+    std::string error;
+    renderer_set_owner(renderer, render_owner_battle);
+#ifdef __SWITCH__
+    const std::uint64_t started = perf_now();
+#endif
+    const bool loaded = load_scenery_fighter(*run.scenery, renderer, packs, slot, rig, error);
+#ifdef __SWITCH__
+    std::fprintf(stderr, "perf replacement: slot=%d rig=%d sync=%.2f ms %s\n", slot, rig,
+                 static_cast<double>(perf_now() - started) * 1e-6, loaded ? "ok" : "failed");
+    pack_cache_log(packs);
+#endif
+    renderer_set_owner(renderer, 0);
+    if (loaded) {
+        run.mech_rig[slot] = rig;
+    } else {
+        std::fprintf(stderr, "replacement: %s\n", error.c_str());
+    }
+}
+
+} // namespace
+
 void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, PackLibrary& packs,
                      Audio* audio, const Inputs& inputs) {
     const PerfScope timed(PerfPart::step);
+#ifdef __SWITCH__
+    BattleStepProfile profile;
+#endif
     World& world = state.world;
     Scenery& scenery = *run.scenery;
     if (run.vs) {
@@ -364,17 +452,29 @@ void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, P
     if (!replaying) {
         report_fight_step(in); // a crash inside the step has its input too
     }
+#ifdef __SWITCH__
+    profile.mark(0);
+#endif
     const std::uint64_t world_start = perf_now();
     step_world(world, in);
     perf_world_step(perf_now() - world_start);
+#ifdef __SWITCH__
+    profile.mark(1);
+#endif
     world_hash_print(world, state.options.hash);
     if (replaying) {
         replay_play_step(run.replay, world);
     } else {
         replay_record_step(run.replay, in, world);
     }
+#ifdef __SWITCH__
+    profile.mark(2);
+#endif
     take_step_poses(state.view, before, world);
     scene_cameras_step(run.cameras, run.camera_tables, state.view, world);
+#ifdef __SWITCH__
+    profile.mark(3);
+#endif
     if (!run.demo && !replaying) {
         // the bark interpreter reads player 0's pad (seat 0's): accept and the skip chord
         const PadRecord& pad = in.pads[0];
@@ -382,10 +482,16 @@ void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, P
         run.hud.barks.pads.chord = text_skip_held(pad);
         hud_step(run.hud, ui, world);
     }
+#ifdef __SWITCH__
+    profile.mark(4);
+#endif
     stage_animation_step(scenery.stage.animation);
     stage_view_step(scenery.stage_view, world.stage);
     run.effects->replay_view = run.cameras.replay_view;
     effects_step(*run.effects, before, world);
+#ifdef __SWITCH__
+    profile.mark(5);
+#endif
     if (audio) {
         // where the stage's ambience hears from: VS's one point, else seat 0's fighter
         // (first_human_actor), or the camera when there is none
@@ -400,31 +506,65 @@ void battle_run_step(BattleRun& run, State& state, Ui& ui, Renderer& renderer, P
         combat_sounds_step(run.combat_sounds, *audio, before, world);
         fighter_sounds_step(run.fighter_sounds, *audio, before, world, run.effects.get());
     }
-    // a replacement drawn this step: its mech (retail's loader thread; the world spawns it 300
-    // ticks on)
+#ifdef __SWITCH__
+    profile.mark(6);
+#endif
+    // A replacement is chosen before its spawn. Read its assets during that window.
     const int slot = world.battle_state.loading_slot;
-    if (slot > 0 && slot < 6 && run.mech_rig[slot] != world.battle_state.slots[slot].rig) {
-        std::string error;
-        renderer_set_owner(renderer, render_owner_battle);
 #ifdef __SWITCH__
-        const std::uint64_t replacement_start = perf_now();
-#endif
-        const bool loaded = load_scenery_fighter(scenery, renderer, packs, slot,
-                                                 world.battle_state.slots[slot].rig, error);
-#ifdef __SWITCH__
-        std::fprintf(stderr, "perf replacement: slot=%d rig=%d load=%.2f ms %s\n", slot,
-                     world.battle_state.slots[slot].rig,
-                     static_cast<double>(perf_now() - replacement_start) * 1e-6,
-                     loaded ? "ok" : "failed");
-        pack_cache_log(packs);
-#endif
-        renderer_set_owner(renderer, 0);
-        if (loaded) {
-            run.mech_rig[slot] = world.battle_state.slots[slot].rig;
-        } else {
-            std::fprintf(stderr, "replacement: %s\n", error.c_str());
+    if (run.replacement_job) {
+        ReplacementJob& job = *run.replacement_job;
+        // If the spawn deadline has arrived, finish now rather than render the old rig.
+        if (slot != job.slot || job.read.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const std::uint64_t wait_start = perf_now();
+            bool ok = false;
+            try {
+                ok = job.read.get();
+            } catch (const std::exception& e) {
+                job.error = e.what();
+            }
+            const std::uint64_t wait_end = perf_now();
+            const bool current = world.battle_state.slots[job.slot].rig == job.rig;
+            if (ok && current) {
+                renderer_set_owner(renderer, render_owner_battle);
+                mech_load_upload(job.mech, job.load, renderer, scenery.textures);
+                scenery.other_mechs[job.slot - 1] = std::move(job.mech);
+                renderer_set_owner(renderer, 0);
+                run.mech_rig[job.slot] = job.rig;
+            }
+            const std::uint64_t uploaded = perf_now();
+            mech_load_close(job.load, run.replacement_worker->packs);
+            std::fprintf(stderr, "perf replacement async: slot=%d rig=%d elapsed=%.2f wait=%.2f "
+                         "upload=%.2f ms %s\n", job.slot, job.rig,
+                         static_cast<double>(uploaded - job.started) * 1e-6,
+                         static_cast<double>(wait_end - wait_start) * 1e-6,
+                         static_cast<double>(uploaded - wait_end) * 1e-6,
+                         !ok ? "failed" : current ? "ok" : "stale");
+            std::printf("replacement worker ");
+            pack_cache_log(run.replacement_worker->packs);
+            if (!ok && current) {
+                std::fprintf(stderr, "replacement worker: %s; falling back to synchronous load\n",
+                             job.error.c_str());
+                replacement_sync(run, renderer, packs, job.slot, job.rig);
+            }
+            run.replacement_job.reset();
         }
     }
+#endif
+    if (slot > 0 && slot < 6 && run.mech_rig[slot] != world.battle_state.slots[slot].rig) {
+        const int rig = world.battle_state.slots[slot].rig;
+#ifdef __SWITCH__
+        if (!run.replacement_job && !begin_replacement(run, packs, slot, rig)) {
+            replacement_sync(run, renderer, packs, slot, rig);
+        }
+#else
+        replacement_sync(run, renderer, packs, slot, rig);
+#endif
+    }
+#ifdef __SWITCH__
+    profile.mark(7);
+    profile.finish(static_cast<unsigned long long>(world.step));
+#endif
     // PHANTOMCRASH_DEV_BATTLE_LOOP: the same fight again from its start, for the memory check
     static const char* loop = SDL_getenv("PHANTOMCRASH_DEV_BATTLE_LOOP");
     int loop_steps = 0, loop_count = 0;
@@ -507,6 +647,11 @@ void battle_run_hud(BattleRun& run, State& state, Ui& ui, const Renderer& render
 }
 
 void battle_run_stop(BattleRun& run, State& state, Audio* audio) {
+#ifdef __SWITCH__
+    // Join before freeing the scenery/tables or the worker's private pack library.
+    run.replacement_job.reset();
+    run.replacement_worker.reset();
+#endif
     if (audio) {
         stage_audio_stop(run.stage_audio, *audio);
         combat_sounds_stop(run.combat_sounds, *audio);

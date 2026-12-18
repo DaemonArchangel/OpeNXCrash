@@ -1,5 +1,9 @@
 # PhantomCrash-NX on Switch 1
 
+M5.9+ uses `sdmc:/switch/PhantomCrash-NX/PhantomCrash-NX.nro`. Rename the whole
+old SD directory as described in the latest milestone below; earlier milestones
+retain their historical paths and filenames for reproducibility.
+
 ## M1.1 hardware run (0.1.1)
 
 Unzip OpeNXCrash-switch from the Switch NRO workflow into
@@ -621,3 +625,46 @@ M5.7 hardware confirms 12 intermediate presentations in 5.28 s and
 The provided logs end on entering the tournament, before a full
 combat timing window; heavy-action stutters still need a gameplay
 capture. Keep those optimizations separate from the loading UI change.
+
+
+## M5.9 distribution rename and combat streaming
+
+M5.8 hardware playthrough validates saves and their dates, soundtrack
+selection, mech purchase/naming, battle completion, and all eight loading
+animation frames. The cumulative main pack cache avoided 193.31 MiB of
+reads. Recent fight windows ran near 40–52 FPS with roughly 11–14 ms CPU
+and 9–12 ms GPU medians. Some replacement loads blocked the main thread
+for 690–871 ms; other presentation steps took about 400–500 ms despite
+fast world simulation.
+
+Install the public application artifact PhantomCrash-NX, containing
+PhantomCrash-NX.nro. Close the application and back up the whole old
+SD directory, then rename it to /switch/PhantomCrash-NX. Replace the old
+NRO with the new one. Keep all subdirectories (cooked, data, appdata,
+optional assets), including existing saves and music. No asset conversion
+or automatic save migration. Diagnostic NROs have PhantomCrash-NX-probe,
+-sim, -graphics and -host names; they are not needed to play.
+
+Horizon-only replacement asset opens and decoding move to a worker with
+its own read-only pack library and a 16 MiB idle cache. Only the main
+thread uploads GPU resources, installs the new look, and closes the job;
+if the world reaches its existing spawn deadline the main thread waits
+for readiness. Worker failure falls back to synchronous loading. The job
+is joined before battle scenery or pack ownership is released. Additional
+memory includes the worker core, open packs and decoded model buffers.
+The gameplay step and spawn schedule are unchanged.
+
+Cache the installed dialogue group's decoded commands at HUD setup rather
+than reopening and parsing the entire group for each in-battle bark. This
+addresses a suspected source of presentation-side hitches, not yet proven
+on hardware. Cache only that group and retain the existing interpreter.
+
+Compare both logs from a long tournament at stock clocks: look for
+"perf replacement async" (elapsed, wait, upload), "bark script cache",
+"perf step detail" (pre, world, replay, pose, hud, effects, audio,
+replacement), and the existing perf windows. Check replacement visuals,
+trip through results and garage, return to a subsequent battle, save and
+reload, and verify the new SD folder. Worker deadline waits, synchronous
+GPU uploads and other unrelated stalls can still occur; 60 FPS is not
+guaranteed. Keep the former NRO and backup independently until the
+hardware regression test passes.

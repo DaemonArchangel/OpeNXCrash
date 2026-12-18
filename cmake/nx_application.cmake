@@ -9,9 +9,9 @@ target_link_libraries(phantomcrash PRIVATE nx)
 target_compile_options(phantomcrash PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(phantomcrash PRIVATE -Wl,--gc-sections)
 add_custom_command(TARGET phantomcrash POST_BUILD
-    COMMAND nacptool --create "PhantomCrash-NX" "DaemonArchangel" 0.5.8
-        "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-application.nacp"
-    COMMAND elf2nro $<TARGET_FILE:phantomcrash> "${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-application.nro"
-        --nacp=${CMAKE_CURRENT_BINARY_DIR}/OpeNXCrash-application.nacp
+    COMMAND nacptool --create "PhantomCrash-NX" "DaemonArchangel" 0.5.9
+        "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX.nacp"
+    COMMAND elf2nro $<TARGET_FILE:phantomcrash> "${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX.nro"
+        --nacp=${CMAKE_CURRENT_BINARY_DIR}/PhantomCrash-NX.nacp
         --romfsdir=${CMAKE_CURRENT_BINARY_DIR}/romfs
     VERBATIM)

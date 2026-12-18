@@ -10,20 +10,20 @@ int nx_sim_main(int argc, char** argv);
 
 int main() {
     consoleInit(nullptr);
-    std::printf("OpeNXCrash 0.2.0 - headless ARM64 simulator\n");
+    std::printf("PhantomCrash-NX 0.2.0 - headless ARM64 simulator\n");
     std::printf("Running the existing simulator across all stage selectors.\n"
-                "Results: sdmc:/switch/OpeNXCrash/sim.log\n"
+                "Results: sdmc:/switch/PhantomCrash-NX/sim.log\n"
                 "The application exits after the batch.\n");
     consoleUpdate(nullptr);
     mkdir("sdmc:/switch", 0755);
-    mkdir("sdmc:/switch/OpeNXCrash", 0755);
-    const char* log = "sdmc:/switch/OpeNXCrash/sim.log";
+    mkdir("sdmc:/switch/PhantomCrash-NX", 0755);
+    const char* log = "sdmc:/switch/PhantomCrash-NX/sim.log";
     if (!std::freopen(log, "w", stdout)) {
         consoleExit(nullptr);
         return 1;
     }
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
-    std::freopen("sdmc:/switch/OpeNXCrash/sim-error.log", "w", stderr);
+    std::freopen("sdmc:/switch/PhantomCrash-NX/sim-error.log", "w", stderr);
     std::setvbuf(stderr, nullptr, _IOLBF, 0);
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -33,8 +33,8 @@ int main() {
         padUpdate(&pad);
         if (padGetButtons(&pad) & HidNpadButton_Plus) break;
         std::vector<std::string> args{
-            "pc_sim", "--data", "sdmc:/switch/OpeNXCrash/data",
-            "--cooked", "sdmc:/switch/OpeNXCrash/cooked", "--stage", std::to_string(stage),
+            "pc_sim", "--data", "sdmc:/switch/PhantomCrash-NX/data",
+            "--cooked", "sdmc:/switch/PhantomCrash-NX/cooked", "--stage", std::to_string(stage),
             "--frames", "600", "--demo", "--opponents", "1,2,3,4,5",
             "--hash", "120", "--rollback", "120", "--time", "--seed", "0"};
         std::vector<char*> argv;
