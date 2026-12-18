@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 namespace {
 
@@ -110,6 +111,54 @@ const ModelObject* object_of(const StageView& view, int slot) {
     }
     return &view.sets[found->second.first].set.objects[found->second.second];
 }
+
+#ifdef __SWITCH__
+// Once per stage load, the actual cooked geometry in craft space, before the
+// wing rotates. These bounds let a hardware report distinguish a model seam
+// from the image mapped onto the glass without logging or exporting the assets.
+void log_sky_bounds(const StageView& view, int slot) {
+    const ModelObject* object = object_of(view, slot);
+    if (!object) {
+        std::printf("sky craft geometry: slot 0x%X missing\n", slot);
+        return;
+    }
+    std::vector<PassItem> parts;
+    queue_object(*object, -1, 0, Mat4{}, 8, 0, Mat4{}, parts);
+    float lo[3], hi[3];
+    std::fill(lo, lo + 3, std::numeric_limits<float>::infinity());
+    std::fill(hi, hi + 3, -std::numeric_limits<float>::infinity());
+    bool any = false;
+    for (const PassItem& part : parts) {
+        const MeshRecord& record = part.item;
+        for (int s = 0; s < record.section_count; ++s) {
+            const ModelSection& section = record.sections[s];
+            const std::size_t first = static_cast<std::size_t>(section.first_triangle) * 3;
+            const std::size_t end = std::min(
+                object->indices.size(), first + static_cast<std::size_t>(section.triangle_count) * 3);
+            for (std::size_t i = first; i < end; ++i) {
+                const auto index = object->indices[i];
+                if (index >= object->vertices.size()) {
+                    continue;
+                }
+                const float* v = object->vertices[index].position;
+                const Vec3f point = transform_coord(Vec3f{v[0], v[1], v[2]}, record.world);
+                const float xyz[3] = {point.x, point.y, point.z};
+                for (int k = 0; k < 3; ++k) {
+                    lo[k] = std::min(lo[k], xyz[k]);
+                    hi[k] = std::max(hi[k], xyz[k]);
+                }
+                any = true;
+            }
+        }
+    }
+    if (any) {
+        std::printf("sky craft geometry: slot 0x%X vertices=%zu sections=%zu "
+                    "bounds=(%.3f %.3f %.3f)-(%.3f %.3f %.3f)\n",
+                    slot, object->vertices.size(), object->sections.size(), lo[0], lo[1],
+                    lo[2], hi[0], hi[1], hi[2]);
+    }
+}
+#endif
 
 // the crate's glow colour by kind (pickups_draw): blue score, grey repair, green refill
 std::uint32_t crate_colour(int kind) {
@@ -232,6 +281,13 @@ bool load_stage_view(StageView& view, const StageData& data, int selector, int d
         view.screen_meshes[i] =
             screen ? renderer_upload_mesh(renderer, screen->vertices, screen->indices) : -1;
     }
+#ifdef __SWITCH__
+    const int day_parts[] = {0x4BE, 0x4C0, 0x4C1, 0x4C2, 0x4C4, 0x4C5, 0x4C6};
+    const int night_parts[] = {0x4CD, 0x4CF, 0x4D0, 0x4D1, 0x4D3, 0x4D4, 0x4D5};
+    for (int i = 0; i < 7; ++i) {
+        log_sky_bounds(view, view.night ? night_parts[i] : day_parts[i]);
+    }
+#endif
     sky_craft_start(view.sky, data, selector);
     return true;
 }

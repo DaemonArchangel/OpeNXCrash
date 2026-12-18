@@ -730,3 +730,34 @@ log lines and rendering after each transition. The 1080p target has
 timings at stock clocks. No guarantee of sustained 60 FPS in docked
 mode until measured on hardware. Use the existing SD structure and
 back up the prior NRO.
+
+## M5.12 airship display and rigid pose
+
+Hardware screenshot from M5.10 shows a sky craft (the advertising ship)
+with a live picture that appears disconnected from its frame. There is
+no cooked sky craft geometry in the development checkout, so this is a
+targeted candidate fix rather than a hardware-confirmed mesh repair.
+
+The live feedback copy deliberately pads the scene to the 32,16,576,448
+title-safe rectangle for stationary stage screens. On Horizon only, the
+airship's existing four screen vertices now sample that active rectangle
+in normalized coordinates, rather than including the extra black border.
+Its own modeled bezel and advert UV scrolling remain unchanged. Live
+feedback is opaque, so scene alpha cannot expose the craft or sky behind
+the picture. Keep the geometry, panel local transforms and hinge pivots
+from the cooked model and existing animation; do not guess a mesh scale.
+
+Interpolate the craft's yaw and translation as a rigid pose, not the
+components of two rotation matrices; preserve the last valid orientation
+at repeated route endpoints. This prevents scale collapse during turns.
+At stage load log the actual hull, wing, frame and panel bounds in craft
+space (day and night slots) as "sky craft geometry", to distinguish any
+remaining physical seam from a texture-placement problem. No new game
+assets, geometry diagnostics only at load, no changes to gameplay.
+
+M5.11's native 720p handheld/1080p docked swapchain and render-target
+policy, stock clock 60 FPS target, 16:9 UI and previous fixes are retained.
+Verify both live and advert phases on the flying craft, including frames
+and hinges when it turns; also cold boot docked at 1080p and handheld at
+720p, and test live mode changes. Send both application logs and further
+screenshots if a physical gap remains.

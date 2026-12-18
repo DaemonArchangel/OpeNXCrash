@@ -3,6 +3,7 @@
 // reads where it is, so it is presentation: stepped once per world step with the per-update
 // numbers halved (docs/sixty.md, "second craft"), drawn interpolated.
 #include "render/mesh_flags.hpp"
+#include "render/scene_feed.hpp"
 #include "stage/stage_view.hpp"
 
 #include <algorithm>
@@ -44,6 +45,20 @@ Mat4 craft_matrix(const float velocity[3], const float at[3]) {
     return m;
 }
 
+// The craft only turns about y. Interpolating matrices component by component
+// scales their basis at a turn; interpolate yaw and translation instead.
+Mat4 sky_pose(const SkyCraft& sky, float alpha) {
+    const Mat4& a = sky.matrix_previous;
+    const Mat4& b = sky.matrix;
+    const float yaw_a = std::atan2(a.m[2][0], a.m[2][2]);
+    const float yaw_b = std::atan2(b.m[2][0], b.m[2][2]);
+    Mat4 m = mat_rotation_y(yaw_a + std::remainder(yaw_b - yaw_a, two_pi) * alpha);
+    for (int k = 0; k < 3; ++k) {
+        m.m[3][k] = a.m[3][k] + (b.m[3][k] - a.m[3][k]) * alpha;
+    }
+    return m;
+}
+
 // the panel's four uvs as sky_craft_screen_update writes them: an advert scrolled in a 0.1-wide
 // window, the last two whole; the game's own frame (scene texture) between the adverts
 std::vector<MeshVertex> screen_vertices(const ModelObject& object, const SkyCraft& sky) {
@@ -51,12 +66,22 @@ std::vector<MeshVertex> screen_vertices(const ModelObject& object, const SkyCraf
     if (vertices.size() < 4) {
         return vertices;
     }
-    float u0 = 0, u1 = 1;
+    float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
+#ifdef __SWITCH__
+    if (!sky.slideshow) {
+        // scene_last includes padding for stationary jumbotrons. The airship
+        // has its own physical bezel: fill its existing quad with the picture.
+        u0 = scene_feed_rect[0] / scene_feed_width;
+        u1 = (scene_feed_rect[0] + scene_feed_rect[2]) / scene_feed_width;
+        v0 = scene_feed_rect[1] / scene_feed_height;
+        v1 = (scene_feed_rect[1] + scene_feed_rect[3]) / scene_feed_height;
+    }
+#endif
     if (sky.slideshow && sky.image <= 2) {
         u0 = 0.0f + sky.scroll;
         u1 = 0.1f + sky.scroll;
     }
-    const float uv[4][2] = {{u0, 0}, {u0, 1}, {u1, 0}, {u1, 1}};
+    const float uv[4][2] = {{u0, v0}, {u0, v1}, {u1, v0}, {u1, v1}};
     for (int i = 0; i < 4; ++i) {
         vertices[i].uv[0] = uv[i][0];
         vertices[i].uv[1] = uv[i][1];
@@ -83,6 +108,7 @@ void sky_craft_start(SkyCraft& sky, const StageData& data, int selector) {
     sky.pos[0] = sky.previous[0] = fx_float(first.p[0].x);
     sky.pos[1] = sky.previous[1] = fx_float(first.p[0].y);
     sky.pos[2] = sky.previous[2] = fx_float(first.p[0].z);
+    sky.matrix_previous = sky.matrix = mat_translation(sky.pos[0], sky.pos[1], sky.pos[2]);
 }
 
 void sky_craft_step(SkyCraft& sky, const StageData& data) {
@@ -129,7 +155,13 @@ void sky_craft_step(SkyCraft& sky, const StageData& data) {
         (sky.wing_state == 3 && sky.wing >= 0.2617994f) || sky.wing <= 0) {
         sky.wing_state = 0;
     }
-    sky.matrix = craft_matrix(velocity, sky.pos);
+    // At a repeated Bezier endpoint there may be no horizontal motion. Keep
+    // the last heading rather than building a zero-length rotational basis.
+    if (velocity[0] != 0.0f || velocity[2] != 0.0f) {
+        sky.matrix = craft_matrix(velocity, sky.pos);
+    } else {
+        std::copy(sky.pos, sky.pos + 3, sky.matrix.m[3]);
+    }
 
     // what retail advances while drawing: the glow and the two panels
     sky.glow = std::sin(sky.glow_phase); // the draw uses last update's
@@ -157,7 +189,7 @@ void sky_craft_draw(StageView& view, Renderer& renderer, const Mat4& view_matrix
     if (sky.wing_state == 5) {
         return;
     }
-    const Mat4 m = mat_lerp(sky.matrix_previous, sky.matrix, alpha);
+    const Mat4 m = sky_pose(sky, alpha);
     const float wing = sky.wing_previous + (sky.wing - sky.wing_previous) * alpha;
     // the glow parts: white, alpha by last update's sin of the glow phase
     const float glow = std::max(sky.glow, 0.0f);
@@ -166,7 +198,14 @@ void sky_craft_draw(StageView& view, Renderer& renderer, const Mat4& view_matrix
     // the panels: an advert, or the game's own frame (mesh 0x80000); section flag 0x400 either way
     const int screen_slots[2] = {day ? 0x4C2 : 0x4D1, day ? 0x4C6 : 0x4D5};
     const int advert = sky.slideshow ? view.screen_textures[sky.image] : -1;
-    const std::uint32_t screen_flags = mesh_no_fog | (sky.slideshow ? 0 : mesh_scene_texture);
+    std::uint32_t screen_flags = mesh_no_fog | (sky.slideshow ? 0 : mesh_scene_texture);
+#ifdef __SWITCH__
+    // Scene feedback alpha describes scene compositing, not monitor glass.
+    // Treat the live surface as opaque so neither the sky nor the hull leaks through.
+    if (!sky.slideshow) {
+        screen_flags |= mesh_opaque;
+    }
+#endif
     for (int i = 0; i < 2 && sky.screens_dirty; ++i) {
         const ModelObject* object = slot_object(view, screen_slots[i]);
         if (object && view.screen_meshes[i] >= 0) {

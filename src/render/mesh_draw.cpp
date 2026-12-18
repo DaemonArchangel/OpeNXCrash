@@ -150,12 +150,13 @@ void draw_meshes(const DrawContext& context, const std::vector<const PassItem*>&
             // alpha: a cutout tests >= 0x80 unblended; mesh 0x40000 is opaque: no blending, no
             // test, no kill; the rest blend with the test at 0 and the kill on
             bool blend = false;
-            if (section.flags & sub_cutout || record.flags & mesh_cutout) {
-                set_alpha_test(item, 0x80);
-                item.state.flags |= ds_alpha_kill;
-            } else if (!(record.flags & mesh_opaque)) {
-                blend = true;
-                set_alpha_test(item, 0);
+            if (!(record.flags & mesh_opaque)) {
+                if (section.flags & sub_cutout || record.flags & mesh_cutout) {
+                    set_alpha_test(item, 0x80);
+                } else {
+                    blend = true;
+                    set_alpha_test(item, 0);
+                }
                 item.state.flags |= ds_alpha_kill;
             }
             // blend factors and z writes: "opaque" world meshes blend with z writes
