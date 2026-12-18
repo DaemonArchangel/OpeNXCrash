@@ -594,3 +594,30 @@ skipping. Send both application logs and flag any screen that is still
 black, along with where in the game it happened. Compare warm vs cold
 load times and tournament windows at stock clocks; the intermediate
 loading frames are not steady gameplay performance samples.
+
+## M5.8 resident loading-atlas playback
+
+The user's extracted texture images confirm that common_2d asset 1685's
+first sheet contains eight animation cells. The registry indexes them as
+3685–3692 (168x168 each, slot 519). The boot texture list already binds
+the sheet and the previously verified cab_common_2d_tex pack contains
+both textures. The loading presentation can use the existing resident
+sheet directly through the registry's texel rectangles; do not copy
+or embed art, upload additional textures, or require a repack.
+
+Check the sheet binding, renderer slot, registry ids and rectangle
+bounds before playback. If unavailable, retain M5.7's segmented
+loading feedback. Show one frame per successful intermediate present,
+cycling in sequence; keep the existing 150 ms checkpoint throttle.
+Use the port's own centred loading layout and existing label/indicator;
+the retail screen's complete layout and timing have not been verified.
+This is still cooperative main-thread presentation, so pauses during
+indivisible loads remain possible. Log atlas/fallback and a bit mask
+of successfully presented animation frames (0xff means all eight).
+No data, path, save, simulation, clock, pack cache or frame limit changes.
+
+M5.7 hardware confirms 12 intermediate presentations in 5.28 s and
+14 idle-cache hits avoiding 36.90 MiB of reads, with 23.95 MiB idle.
+The provided logs end on entering the tournament, before a full
+combat timing window; heavy-action stutters still need a gameplay
+capture. Keep those optimizations separate from the loading UI change.

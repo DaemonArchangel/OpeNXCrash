@@ -36,6 +36,41 @@
 #ifdef __SWITCH__
 namespace {
 
+// eight frames in the user-provided common_2d atlas, already bound at UI startup.
+// use the registry's rectangles rather than duplicating or embedding their pixels.
+constexpr int loading_asset = 1685;
+constexpr int loading_first = 3685;
+constexpr int loading_frames = 8;
+
+bool loading_animation_ready(const Ui& ui) {
+    const auto set = ui.registry.texture_sets.find(loading_asset);
+    if (set == ui.registry.texture_sets.end() || set->second.files.empty()) {
+        return false;
+    }
+    const int slot = set->second.first_slot;
+    const auto bound = ui.slots.files.find(slot);
+    if (slot < 0 || slot >= static_cast<int>(ui.slot_textures.size()) ||
+        bound == ui.slots.files.end() || bound->second != set->second.files[0] ||
+        ui.registry.sprites.size() < loading_first + loading_frames) {
+        return false;
+    }
+    const SlotTexture& texture = ui.slot_textures[slot];
+    if (texture.texture == texture_none || texture.width <= 0 || texture.height <= 0) {
+        return false;
+    }
+    for (int i = 0; i < loading_frames; ++i) {
+        const RegistrySprite& sprite = ui.registry.sprites[loading_first + i];
+        if (sprite.asset != loading_asset || sprite.slot != slot ||
+            sprite.sheet[0] != texture.width || sprite.sheet[1] != texture.height ||
+            sprite.rect[0] < 0 || sprite.rect[1] < 0 ||
+            sprite.rect[2] > sprite.sheet[0] || sprite.rect[3] > sprite.sheet[1] ||
+            sprite.rect[2] <= sprite.rect[0] || sprite.rect[3] <= sprite.rect[1]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // a temporary 2D presentation while the main thread loads a battle. No gameplay steps,
 // extra asset lookups or background access to the renderer.
 struct BattleLoading {
@@ -43,12 +78,15 @@ struct BattleLoading {
     Renderer& renderer;
     std::uint64_t started = 0, last = 0;
     int presented = 0;
+    unsigned frame_mask = 0;
     bool active = false;
+    bool animation = false;
 
     BattleLoading(Ui& ui, Renderer& renderer, bool enabled) : ui(ui), renderer(renderer) {
         if (enabled && renderer.vk && !renderer.loading_checkpoint) {
             active = true;
             started = SDL_GetTicksNS();
+            animation = loading_animation_ready(ui);
             renderer.loading_context = this;
             renderer.loading_checkpoint = [](void* context) {
                 static_cast<BattleLoading*>(context)->update();
@@ -61,8 +99,9 @@ struct BattleLoading {
         if (active) {
             renderer.loading_checkpoint = nullptr;
             renderer.loading_context = nullptr;
-            std::printf("loading presentation: %d frames in %.1f ms\n", presented,
-                        static_cast<double>(SDL_GetTicksNS() - started) / 1e6);
+            std::printf("loading presentation: %d frames in %.1f ms animation=%s mask=0x%02x\n",
+                        presented, static_cast<double>(SDL_GetTicksNS() - started) / 1e6,
+                        animation ? "atlas" : "fallback", frame_mask);
         }
     }
 
@@ -73,40 +112,52 @@ struct BattleLoading {
         }
         last = now;
 
-        // use the already-resident font, plus solid quads that need no game textures
+        // use the resident animation and font; retain the segmented indicator as a fallback.
         Draw2D draw;
         draw.quads.swap(ui.draw.quads);
         const int view = ui.view;
         const bool panel = ui.panel;
         ui.view = -1;
         ui.panel = false;
+        const int frame = presented % loading_frames;
+        if (animation) {
+            const int id = loading_first + frame;
+            const RegistrySprite& sprite = ui.registry.sprites[id];
+            const float w = sprite.rect[2] - sprite.rect[0];
+            const float h = sprite.rect[3] - sprite.rect[1];
+            // the port's loading feedback layout: centre the supplied picture above the label.
+            submit_sprite(ui.draw, ui.registry, id, (640.0f - w) * 0.5f, 243.0f - h,
+                          0x108, 0xffffffff, 1.0f);
+        }
         const GlyphText label = utf8_to_glyphs(ui.data, "ＬＯＡＤＩＮＧ");
         text_draw(ui, label, (640 - text_width(ui, label)) / 2, 255, 7, 18, 18,
                   0xffe5edf3, 7);
-        for (Quad2D& quad : ui.draw.quads) {
-            quad.flags |= quad_full_window;
-        }
-        const int phase = static_cast<int>(((now - started) / 150000000ULL) % 8);
-        for (int i = 0; i < 8; ++i) {
+        const int phase = static_cast<int>(((now - started) / 150000000ULL) % loading_frames);
+        for (int i = 0; i < loading_frames; ++i) {
             Quad2D segment;
             segment.x = 240.0f + 20.0f * i;
             segment.y = 284.0f;
             segment.w = 16.0f;
             segment.h = 5.0f;
             segment.layer = 0x108;
-            const int trail = (phase - i + 8) % 8;
+            const int trail = (phase - i + loading_frames) % loading_frames;
             segment.color = trail == 0 ? 0xff7ce4d2 : trail == 1 ? 0xff459d97 : 0xff31434b;
-            segment.flags = quad_full_window;
             submit_quad(ui.draw, segment);
+        }
+        for (Quad2D& quad : ui.draw.quads) {
+            quad.flags |= quad_full_window;
         }
         ui.view = view;
         ui.panel = panel;
         draw.quads.swap(ui.draw.quads);
 
         FrameSetup setup;
-        setup.clear[0] = 0.025f;
-        setup.clear[1] = 0.035f;
-        setup.clear[2] = 0.045f;
+        // the supplied sheet is monochrome; black also avoids a visible atlas-cell background.
+        if (!animation) {
+            setup.clear[0] = 0.025f;
+            setup.clear[1] = 0.035f;
+            setup.clear[2] = 0.045f;
+        }
         renderer_set_sprites(renderer, draw, ui.slot_textures);
         const int x = renderer.screen_shift[0], y = renderer.screen_shift[1];
         renderer.screen_shift[0] = renderer.screen_shift[1] = 0;
@@ -114,6 +165,9 @@ struct BattleLoading {
         renderer.screen_shift[0] = x;
         renderer.screen_shift[1] = y;
         if (ok) {
+            if (animation) {
+                frame_mask |= 1u << frame;
+            }
             ++presented;
         } else {
             // stop attempting intermediate presentations on a renderer failure. The main
