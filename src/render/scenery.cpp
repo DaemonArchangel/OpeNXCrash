@@ -87,6 +87,10 @@ bool load_scenery(Scenery& scenery, Renderer& renderer, PackLibrary& packs, int 
         return false;
     }
     scenery.fighters.builds.insert(scenery.fighters.builds.end(), extra.begin(), extra.end());
+#ifdef __SWITCH__
+    // Each scenery owns its mesh cache until the whole scene is released.
+    scenery.textures.share_mech_models = true;
+#endif
     if (!load_stage_scene(scenery.stage, scenery.stages, stage, scenery.manifest, packs, renderer,
                           scenery.textures, error)) {
         return false;

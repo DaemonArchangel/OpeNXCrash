@@ -10,15 +10,29 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct Pack;
+
+// a model set on the GPU: one mesh per object, one texture per section (-1 untextured)
+struct GpuModelSet {
+    std::vector<int> object_mesh;
+    std::vector<std::vector<int>> section_texture;
+};
 
 // texture key (its PNG's path under data/) -> renderer texture; keys not uploaded yet are found in
 // the cooked pack being loaded
 struct TextureCache {
     std::map<std::string, int> loaded;
     const Pack* pack = nullptr;
+#ifdef __SWITCH__
+    // Opt-in only for a scenery lifetime: the immutable, untextured mech models
+    // share GPU handles owned by the battle; garage stands may free handles individually.
+    bool share_mech_models = false;
+    std::map<std::pair<std::string, int>, GpuModelSet> mech_models;
+    std::uint64_t mech_model_hits = 0, mech_model_misses = 0;
+#endif
 };
 int texture_for(Renderer& renderer, TextureCache& cache, const std::string& path);
 
@@ -35,11 +49,6 @@ int slot_texture(Renderer& renderer, TextureCache& cache, const TextureSlots& sl
 void load_slot_textures(Renderer& renderer, TextureCache& cache, const TextureSlots& slots,
                         const Pack& pack);
 
-// a model set on the GPU: one mesh per object, one texture per section (-1 untextured)
-struct GpuModelSet {
-    std::vector<int> object_mesh;
-    std::vector<std::vector<int>> section_texture;
-};
 bool upload_model_set(Renderer& renderer, TextureCache& cache, const ModelSet& set,
                       GpuModelSet& out);
 

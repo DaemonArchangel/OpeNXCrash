@@ -181,10 +181,17 @@ void sheet_draw(FrontEnd& fe, Ui& ui, ResultScreen& r) {
     const BattleResult& result = fe.world->battle_state.result;
     Sprite top = sprite_of(ui, 0x8e7);
     top.blend = 0x102;
+#ifdef __SWITCH__
+    // The 640-pixel frame bars span the stretched Switch surface, not the old title-safe clip.
+    top.flags |= quad_full_window;
+#endif
     sprite_submit(ui, top);
     Sprite bottom = sprite_of(ui, 0x8d2);
     bottom.pos[1] = 376.0f;
     bottom.blend = 0x102;
+#ifdef __SWITCH__
+    bottom.flags |= quad_full_window;
+#endif
     sprite_submit(ui, bottom);
     text_strip_draw_scroll(ui, r.text, 0xfff0f0f0);
     const UiTable* header = ui_table(ui.data, "result", "result_header_sprites");

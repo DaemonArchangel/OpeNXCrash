@@ -93,6 +93,40 @@ bool read_motion(MotionSet& set, int asset, const Pack* pack, std::string& error
     return asset < 0 || !pack || load_motion_set(*pack, asset, set, error);
 }
 
+// These sets were read with their section pictures cleared. Paint and stickers are per-instance
+// textures; only immutable model geometry and the untextured section handles are shared.
+void upload_mech_model(Renderer& renderer, TextureCache& cache, const Pack* pack, int asset,
+                       const ModelSet& model, GpuModelSet& gpu) {
+#ifdef __SWITCH__
+    if (cache.share_mech_models && pack && asset >= 0 && !model.objects.empty()) {
+        const auto key = std::make_pair(pack->path, asset);
+        const auto found = cache.mech_models.find(key);
+        if (found != cache.mech_models.end()) {
+            gpu = found->second;
+            ++cache.mech_model_hits;
+            return;
+        }
+        ++cache.mech_model_misses;
+        upload_model_set(renderer, cache, model, gpu);
+        // Do not persist a failed upload: an empty object legitimately has no mesh.
+        bool valid = gpu.object_mesh.size() == model.objects.size();
+        for (std::size_t i = 0; valid && i < model.objects.size(); ++i) {
+            if (!model.objects[i].vertices.empty() && gpu.object_mesh[i] < 0) {
+                valid = false;
+            }
+        }
+        if (valid) {
+            cache.mech_models.emplace(key, gpu);
+        }
+        return;
+    }
+#else
+    (void)pack;
+    (void)asset;
+#endif
+    upload_model_set(renderer, cache, model, gpu);
+}
+
 } // namespace
 
 bool mech_load_open(MechParts& mech, MechLoad& load, const FighterTables& tables, int build,
@@ -230,14 +264,24 @@ bool mech_load_read(MechParts& mech, MechLoad& load) {
 
 void mech_load_upload(MechParts& mech, MechLoad& load, Renderer& renderer, TextureCache& cache) {
     for (int part = 0; part < part_count; ++part) {
-        upload_model_set(renderer, cache, mech.models[part], mech.gpu[part]);
+        upload_mech_model(renderer, cache, load.part_pack[part], load.model_asset[part],
+                          mech.models[part], mech.gpu[part]);
         mech.loaded[part] = !mech.models[part].objects.empty();
     }
     mech.paint = upload_picture(renderer, cache, load.paint);
     if (!mech.sticker_model.objects.empty()) {
-        upload_model_set(renderer, cache, mech.sticker_model, mech.sticker_gpu);
+        upload_mech_model(renderer, cache, load.part_pack[part_body], load.sticker_model,
+                          mech.sticker_model, mech.sticker_gpu);
         mech.sticker_texture = upload_picture(renderer, cache, load.sticker);
     }
+#ifdef __SWITCH__
+    if (cache.share_mech_models) {
+        std::printf("mech GPU cache: hits=%llu misses=%llu models=%zu\n",
+                    static_cast<unsigned long long>(cache.mech_model_hits),
+                    static_cast<unsigned long long>(cache.mech_model_misses),
+                    cache.mech_models.size());
+    }
+#endif
 }
 
 void mech_load_close(MechLoad& load, PackLibrary& packs) {

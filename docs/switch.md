@@ -668,3 +668,36 @@ reload, and verify the new SD folder. Worker deadline waits, synchronous
 GPU uploads and other unrelated stalls can still occur; 60 FPS is not
 guaranteed. Keep the former NRO and backup independently until the
 hardware regression test passes.
+
+
+## M5.10 results frame and immutable model reuse
+
+M5.9 hardware feedback: substantially reduced stutter, with the results
+frame not reaching the sides of the stretched screen. Both frame bars are
+640 pixels wide in the installed registry (top 96 pixels high, bottom 104).
+The Switch sprite frame already scales to 1280x720, but ordinary overlay
+runs still clip to the old 576x448 title-safe rectangle. Mark only the two
+results frame bars as full-window on Horizon, leaving their positions,
+the results figures, text, menu, trophy, battle viewport and desktop
+behavior unchanged. No extra anchors file or new assets are required.
+
+M5.8 had 33 synchronous replacement loads, median 365.99 ms, worst
+915.39 ms. M5.9 has 34 successful async replacements, median main wait
+0.07 ms (max 0.22), median GPU upload 69.97 ms (max 97.02), and 983
+dialogue scripts cached at startup of combat. The two waits measure
+different phases; the remaining upload and release steps still cost time.
+
+Reuse immutable GPU model sets in the scenery's existing lifetime,
+keyed by validated pack path and model asset id. The main thread owns
+these shared handles; separated paint/sticker textures and per-instance
+poses are unchanged. Failed mesh uploads are not cached. Garage
+stand uploads and desktop paths are unchanged; scenery owner teardown
+frees the handles once. This is intended to reduce repeat GPU allocations
+and uploads, not eliminate compulsory first-use costs. Log cumulative
+"mech GPU cache" counts and the existing replacement timing.
+
+Use the same PhantomCrash-NX.nro and SD structure from M5.9. Verify
+the full-width results header/footer, text and grade alignment,
+normal combat and replacement visuals (paint, sticker, weapons, shadows),
+and repeat a second battle to verify lifetime cleanup. Compare both logs
+for cache hits, upload time and residual frametime spikes at stock clocks.
