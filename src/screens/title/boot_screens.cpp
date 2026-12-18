@@ -5,6 +5,8 @@
 #include "screens/flow/front_end.hpp"
 #include "talk/draw2d.hpp"
 
+#include <SDL3/SDL_log.h>
+
 namespace {
 
 // logo_tex.bin (asset 0x675): its two cells, the company logo and the second one
@@ -159,12 +161,23 @@ void movie_state_step(FrontEnd& fe, Ui& ui) {
                 ui.movie.height != image.height) {
                 ui.movie.texture = renderer_upload_sprite_texture(*ui.renderer, image.width,
                                                                   image.height, image.rgba);
-                ui.movie.width = image.width;
-                ui.movie.height = image.height;
-                ui.movie_serial = image.serial;
+                if (ui.movie.texture >= 0) {
+                    ui.movie.width = image.width;
+                    ui.movie.height = image.height;
+                    ui.movie_serial = image.serial;
+#ifdef __SWITCH__
+                    SDL_Log("movie: picture texture ready %dx%d handle=%d", image.width,
+                            image.height, ui.movie.texture);
+#endif
+                } else {
+                    SDL_Log("movie: picture texture creation failed");
+                }
             } else if (image.serial != ui.movie_serial) {
-                renderer_update_sprite_texture(*ui.renderer, ui.movie.texture, image.rgba);
-                ui.movie_serial = image.serial;
+                if (renderer_update_sprite_texture(*ui.renderer, ui.movie.texture, image.rgba)) {
+                    ui.movie_serial = image.serial;
+                } else if (fe.updates % 60 == 0) {
+                    SDL_Log("movie: picture texture update failed at frame %d", image.frame);
+                }
             }
             Sprite sprite;
             sprite.tex.slot = movie_slot;
@@ -174,7 +187,9 @@ void movie_state_step(FrontEnd& fe, Ui& ui) {
             sprite.tex.sheet[1] = static_cast<float>(image.height);
             sprite.blend = 0x104;
             sprite.flags = 2;
-            sprite_submit(ui, sprite);
+            if (ui.movie.texture >= 0) {
+                sprite_submit(ui, sprite);
+            }
         }
         // ending_movie_subtitles_draw: the row centred on x 320 at y 416, layer 0x105
         if (s.subtitle >= 0 && s.subtitle < static_cast<int>(fe.subtitles.size())) {

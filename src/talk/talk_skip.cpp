@@ -15,8 +15,10 @@ constexpr float hint_scale = 0.75f;
 constexpr std::uint32_t hint_color = 0xFFC0C0C0;
 constexpr float hint_alpha = 0.7f;
 constexpr int hint_texture = 0x0F; // layer 0x110
+#ifndef __SWITCH__
 constexpr const char* hint_one = "Esc/Back: skip";
 constexpr const char* hint_all = "Esc/Back: skip   Hold: skip all";
+#endif
 
 // the font has only the full-width forms: ASCII moved up to them as UTF-8 (the scripts' text is
 // written that way, and ascii_char_to_fullwidth does the same for the screens)
@@ -84,7 +86,19 @@ bool talk_skip_update(TalkSkip& skip, const PadRecord& pad, bool right_click) {
 }
 
 void talk_skip_hint_draw(const TalkContext& context, bool more, Draw2D& draw) {
+#ifdef __SWITCH__
+    (void)more;
+    GlyphText text = glyphs_from_text(*context.font, full_width("- Skip"));
+    // Some Shift-JIS font maps encode the full-width minus as U+2212 rather than U+FF0D.
+    if (!text.empty() && text[0] == 0) {
+        const auto minus = context.font->glyph_of.find(0x2212);
+        if (minus != context.font->glyph_of.end()) {
+            text[0] = static_cast<std::int16_t>(minus->second);
+        }
+    }
+#else
     const GlyphText text = glyphs_from_text(*context.font, full_width(more ? hint_all : hint_one));
+#endif
     // drawn at 0,0 full size, then scaled into the corner
     TalkInterp scratch;
     TalkPads pads;

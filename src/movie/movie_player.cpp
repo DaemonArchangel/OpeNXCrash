@@ -19,6 +19,14 @@ constexpr double sound_stall_seconds = 0.25;
 constexpr double sound_lost_seconds = 1.0;
 
 void stop_playing(MoviePlayer& player, Audio& audio) {
+#ifdef __SWITCH__
+    if (player.movie >= 0) {
+        SDL_Log("movie: close id=%d clock=%.2fs decoded=%d audio=%.2fs picture_end=%d error=%d",
+                player.movie, player.clock, player.decoder.frames,
+                player.sound ? movie_audio_seconds(audio) : 0.0,
+                static_cast<int>(player.picture_over), static_cast<int>(player.error));
+    }
+#endif
     if (player.sound) {
         stop_movie_audio(audio);
     }
@@ -93,7 +101,8 @@ bool load_movie_files(MoviePlayer& player, const std::string& data_dir) {
         }
         MovieFile& file = player.files[index];
         file.name = form.get_string("name").value_or("");
-        file.video = data_dir + "/" + form.get_string("file").value_or("");
+        const std::string video = form.get_string("file").value_or("");
+        file.video = video.empty() ? std::string{} : data_dir + "/" + video;
         const gsexp::FormView sound(form.find("audio"));
         if (sound.valid() && sound.get_string("file")) {
             file.sound = data_dir + "/" + *sound.get_string("file");
@@ -101,6 +110,9 @@ bool load_movie_files(MoviePlayer& player, const std::string& data_dir) {
         }
         ++found;
     }
+#ifdef __SWITCH__
+    SDL_Log("movie: read %d registry entries from %s", found, path.c_str());
+#endif
     if (found != movie_count) {
         SDL_Log("movie: %s has %d of the %d movies", path.c_str(), found, movie_count);
     }
@@ -124,19 +136,33 @@ void close_movie_player(MoviePlayer& player, Audio& audio) {
 void play_movie(MoviePlayer& player, Audio& audio, int movie) {
     stop_playing(player, audio);
     player.movie = movie;
+    // Don't display a previous clip when the next decoder cannot open or has no first frame.
+    // The texture serial remains monotonic across clips.
+    player.image.rgba.clear();
+    player.image.frame = -1;
     const bool known = movie >= 0 && movie < static_cast<int>(player.files.size()) &&
                        !player.files[movie].video.empty();
     if (!known || !open_movie_decoder(player.decoder, player.files[movie].video.c_str())) {
-        SDL_Log("movie: can't play movie %d", movie);
+        SDL_Log("movie: can't play movie %d (%s)", movie,
+                known ? player.files[movie].video.c_str() : "no video path");
         player.error = true;
         return;
     }
     // the first picture is up at once, the sound starts with it
-    if (decode_movie_frame(player.decoder)) {
-        show_frame(player);
+    if (!decode_movie_frame(player.decoder)) {
+        SDL_Log("movie: no first frame for %s", player.files[movie].video.c_str());
+        player.error = true;
+        return;
     }
+    show_frame(player);
     const MovieFile& file = player.files[movie];
     player.sound = !file.sound.empty() && play_movie_audio(audio, file.sound);
+#ifdef __SWITCH__
+    SDL_Log("movie: start id=%d %s %dx%d %.3ffps audio=%s (%s) duration=%.2fs",
+            movie, file.video.c_str(), player.decoder.width, player.decoder.height,
+            player.decoder.frame_rate, player.sound ? "started" : "wall clock",
+            file.sound.empty() ? "no WAV" : file.sound.c_str(), file.sound_seconds);
+#endif
 }
 
 void service_movie(MoviePlayer& player, const Audio& audio, double seconds) {
@@ -149,11 +175,28 @@ void service_movie(MoviePlayer& player, const Audio& audio, double seconds) {
     const double rate = player.decoder.frame_rate > 0 ? player.decoder.frame_rate : 29.97;
     const int due = static_cast<int>(std::floor(player.clock * rate));
     bool decoded = false;
-    while (player.decoder.frames - 1 < due && decode_movie_frame(player.decoder)) {
+#ifdef __SWITCH__
+    const int before = player.decoder.frames;
+    // If the audio clock jumps after a storage/CPU hitch, catch up over successive updates
+    // instead of spending seconds decoding a large backlog in one front-end update.
+    constexpr int max_decode_per_update = 4;
+#endif
+    while (player.decoder.frames - 1 < due
+#ifdef __SWITCH__
+           && player.decoder.frames - before < max_decode_per_update
+#endif
+           && decode_movie_frame(player.decoder)) {
         decoded = true;
     }
     if (decoded) {
         show_frame(player);
+#ifdef __SWITCH__
+        if ((before < 30 && player.decoder.frames >= 30) ||
+            before / 150 != player.decoder.frames / 150) {
+            SDL_Log("movie: progress id=%d clock=%.2fs decoded=%d target=%d",
+                    player.movie, player.clock, player.decoder.frames, due);
+        }
+#endif
     }
     // the last picture has had its frame's time
     if (player.decoder.ended && player.clock * rate >= player.decoder.frames) {

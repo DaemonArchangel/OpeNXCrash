@@ -329,5 +329,11 @@ void stop_movie_audio(Audio& audio) {
 }
 
 double movie_audio_seconds(const Audio& audio) {
-    return static_cast<double>(audio.streams[movie_stream].heard.load()) / audio_rate;
+    const Stream& stream = audio.streams[movie_stream];
+    // start_stream publishes a new want before the mixer consumes stream_start and resets heard.
+    // The main thread must never use the last movie's clock while that command is still queued.
+    if (stream.mix_gen.load(std::memory_order_acquire) != stream.want) {
+        return 0.0;
+    }
+    return static_cast<double>(stream.heard.load(std::memory_order_relaxed)) / audio_rate;
 }

@@ -496,3 +496,39 @@ Keep M5.3's disabled vibration and diagnostics. Hardware check: valid
 cooked packs with the loose images.sexp absent should reach the title.
 If any other loose file is unreadable, restore it from the same
 original extraction matching the cooked packs.
+
+## M5.5 Switch button prompts and movie playback
+
+M5.4 hardware test reached title, name entry, a complete live battle,
+results, day advance and garage (2026-12-18). Native stick movement and
+the console pause menu are confirmed. Keep the existing stretched UI,
+letter mapping, disabled rumble and 30 fps target.
+
+On Horizon the conversation skip hint is now "- Skip" (the minus
+button is already mapped to Back); the title-return caption is blinking
+"PRESS +" using the existing UI font rather than the baked caption.
+Desktop labels and the input actions themselves are unchanged.
+
+The new logs show entry into the attract and opening movie states, with
+10.47 s and 6.20 s menu-thread hitches around the opening sequences. No
+movie-open error is logged. A code inspection found that the shared movie
+audio stream can expose the old clip's `heard` count before the audio
+mixer acknowledges its new generation. This can send the next decoder
+far ahead on its first service call. Check the generation before reading
+the clock; on Horizon also bound catch-up to four decoded pictures per
+update. Clear stale CPU picture data on a new clip, reject an empty first
+frame, and retry failed picture-texture uploads instead of marking them
+successful. Logs identify the source path, picture dimensions/rate,
+audio path and start result, decoded progress, upload errors and whether
+the clip was finished when closed. This addresses a plausible source of
+the FMV problem, not a hardware-verified root cause.
+
+The decoder continues to read the user's existing `data/movies/*.sfd`
+and corresponding extracted WAVs, indexed by `data/audio/movies.sexp`.
+No data conversion, copied game content or new required data files.
+On hardware, allow the title intro to play for at least 15 seconds
+without input, then repeat New Game and let its opening play. Check
+the two captions and return both application logs. The M5.4 logs also
+show replacement fighter loads about 155–384 ms and CPU hitches near
+400 ms during battle; this is a separate storage/streaming optimization
+target, not changed here.
