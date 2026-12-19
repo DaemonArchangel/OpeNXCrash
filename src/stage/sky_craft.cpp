@@ -3,6 +3,7 @@
 // reads where it is, so it is presentation: stepped once per world step with the per-update
 // numbers halved (docs/sixty.md, "second craft"), drawn interpolated.
 #include "render/mesh_flags.hpp"
+#include "render/scene_feed.hpp"
 #include "stage/stage_view.hpp"
 
 #include <algorithm>
@@ -51,12 +52,19 @@ std::vector<MeshVertex> screen_vertices(const ModelObject& object, const SkyCraf
     if (vertices.size() < 4) {
         return vertices;
     }
-    float u0 = 0, u1 = 1;
+    float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
+    if (!sky.slideshow) {
+        // fill the existing panel quad with the active scene, not its black padding
+        u0 = scene_feed_rect[0] / scene_feed_width;
+        u1 = (scene_feed_rect[0] + scene_feed_rect[2]) / scene_feed_width;
+        v0 = scene_feed_rect[1] / scene_feed_height;
+        v1 = (scene_feed_rect[1] + scene_feed_rect[3]) / scene_feed_height;
+    }
     if (sky.slideshow && sky.image <= 2) {
         u0 = 0.0f + sky.scroll;
         u1 = 0.1f + sky.scroll;
     }
-    const float uv[4][2] = {{u0, 0}, {u0, 1}, {u1, 0}, {u1, 1}};
+    const float uv[4][2] = {{u0, v0}, {u0, v1}, {u1, v0}, {u1, v1}};
     for (int i = 0; i < 4; ++i) {
         vertices[i].uv[0] = uv[i][0];
         vertices[i].uv[1] = uv[i][1];
@@ -166,7 +174,9 @@ void sky_craft_draw(StageView& view, Renderer& renderer, const Mat4& view_matrix
     // the panels: an advert, or the game's own frame (mesh 0x80000); section flag 0x400 either way
     const int screen_slots[2] = {day ? 0x4C2 : 0x4D1, day ? 0x4C6 : 0x4D5};
     const int advert = sky.slideshow ? view.screen_textures[sky.image] : -1;
-    const std::uint32_t screen_flags = mesh_no_fog | (sky.slideshow ? 0 : mesh_scene_texture);
+    // scene feedback alpha is not the glass alpha; live panels are opaque
+    const std::uint32_t screen_flags =
+        mesh_no_fog | (sky.slideshow ? 0 : (mesh_scene_texture | mesh_opaque));
     for (int i = 0; i < 2 && sky.screens_dirty; ++i) {
         const ModelObject* object = slot_object(view, screen_slots[i]);
         if (object && view.screen_meshes[i] >= 0) {

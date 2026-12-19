@@ -150,7 +150,10 @@ void draw_meshes(const DrawContext& context, const std::vector<const PassItem*>&
             // alpha: a cutout tests >= 0x80 unblended; mesh 0x40000 is opaque: no blending, no
             // test, no kill; the rest blend with the test at 0 and the kill on
             bool blend = false;
-            if (section.flags & sub_cutout || record.flags & mesh_cutout) {
+            // a live display marked opaque must not cut holes using the scene's alpha
+            const bool opaque_scene =
+                (record.flags & mesh_scene_texture) && (record.flags & mesh_opaque);
+            if (!opaque_scene && (section.flags & sub_cutout || record.flags & mesh_cutout)) {
                 set_alpha_test(item, 0x80);
                 item.state.flags |= ds_alpha_kill;
             } else if (!(record.flags & mesh_opaque)) {

@@ -202,6 +202,10 @@ These are the renderer's job; the shaders assume them.
   uvs run 0..640 by 0..520 texels clamped, so they show the picture in a black frame, 56 rows of it at the bottom.
   The port's stretched 3D (the safe-area option off) is copied into that rectangle of `scene_last`, the margins kept
   black; a straight copy clamped the picture's last row down the bottom tenth instead (playtest 2026-11-13).
+  The airship's live panels and stage screens now sample the active rectangle (0.05..0.95, 0.03333..0.96667
+  in normalized UVs) to fill their existing display surfaces without a second border. Stage screens fit their
+  indexed panel UVs to it, retaining the old mapping for ambiguous layouts. Dedicated live panels are opaque
+  regardless of scene alpha; the airship's advert UVs and the feedback copy itself are unchanged.
 - **Lens flare.** `lens_flare_occlusion_test` reads one depth texel on the CPU; use an occlusion query or a one-frame-late
   readback.
 - **Gamma.** The per-stage ramp as the last pass (gamma.frag), over everything including the HUD; the identity ramp

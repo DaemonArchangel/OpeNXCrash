@@ -9,6 +9,7 @@
 // the final target (vk_record_capture), and the scene kept for the next frame's big screens
 // (vk_record_scene_last: retail's mesh 0x80000 samples 0x223 while drawing into it).
 #include "render/vk_internal.hpp"
+#include "render/scene_feed.hpp"
 
 #include <algorithm>
 
@@ -56,8 +57,6 @@ bool make_resume_pass(RendererState& vk) {
 }
 
 constexpr float whole_screen[4] = {0, 0, 640, 480};
-// viewport_layouts' one view: the title-safe rectangle retail draws the 3D in
-constexpr float safe_rect[4] = {32, 16, 576, 448};
 
 // the rectangle `from` (x, y, width, height in 640x480 screen pixels) of the scene's 640x480
 // screen (stretched, or fitted 4:3 with bars) onto the rectangle `into` of `to`'s 640x480, which
@@ -162,12 +161,9 @@ void vk_record_scene_last(RendererState& vk, VkCommandBuffer command, const Fram
     if (!vk.scene_last.image) {
         return;
     }
-    // retail's 0x223 holds the 3D in the title-safe rectangle with clear_color (black) around
-    // it, and the big screens show all of it: their uvs run 0..640 by 0..520 texels, the last 40
-    // rows clamped to the black of row 479. The port's 3D is stretched over the whole screen
-    // unless the safe-area option is on: then the rectangle the frame's views cover goes into the
-    // safe one, and the black margins, cleared at creation, are never written (a stretched copy
-    // clamped its bottom picture rows down the screen instead)
+    // retail's 0x223 holds the 3D in the title-safe rectangle with black around it. Keep that
+    // layout even when the safe-area option is off: copy the frame's views into the safe
+    // rectangle. The display panels sample scene_feed_rect rather than the padded texture.
     float views[4];
     const int count = setup.view_count > 0 ? setup.view_count : 1;
     float x0 = 640, y0 = 480, x1 = 0, y1 = 0;
@@ -182,10 +178,11 @@ void vk_record_scene_last(RendererState& vk, VkCommandBuffer command, const Fram
     views[1] = y0;
     views[2] = x1 - x0;
     views[3] = y1 - y0;
-    const bool stretched = x0 < safe_rect[0] || y0 < safe_rect[1] ||
-                           x1 > safe_rect[0] + safe_rect[2] || y1 > safe_rect[1] + safe_rect[3];
+    const bool stretched =
+        x0 < scene_feed_rect[0] || y0 < scene_feed_rect[1] ||
+        x1 > scene_feed_rect[0] + scene_feed_rect[2] || y1 > scene_feed_rect[1] + scene_feed_rect[3];
     if (stretched && views[2] > 0 && views[3] > 0) {
-        copy_screen(vk, command, vk.scene_last, views, safe_rect);
+        copy_screen(vk, command, vk.scene_last, views, scene_feed_rect);
     } else {
         copy_screen(vk, command, vk.scene_last);
     }

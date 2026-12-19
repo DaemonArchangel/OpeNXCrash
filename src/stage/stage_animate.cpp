@@ -2,9 +2,12 @@
 
 #include "assets/stage_tables.hpp"
 #include "render/mesh_flags.hpp"
+#include "render/scene_feed.hpp"
 #include "render/scene_draw.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -15,6 +18,71 @@ constexpr float lamp_step = 0.02f / 2;          // stage_render_lods, 0x96CE48
 constexpr float scroll_slow_step = 0.0005f / 2; // stage_object_animate kind 3, 0x96CE50
 constexpr float scroll_fast_step = 0.001f / 2;  // kind 4, 0x96CE4C
 constexpr float two_pi = 6.2831855f;
+
+// fit the indexed panel UVs to the active scene, keeping their orientation and mesh positions
+bool fit_live_panel(ModelObject& model) {
+    if (model.sections.empty()) {
+        return false;
+    }
+    ModelSection& panel = model.sections.front();
+    const std::size_t first = static_cast<std::size_t>(panel.first_triangle) * 3;
+    const std::size_t count = static_cast<std::size_t>(panel.triangle_count) * 3;
+    if (first > model.indices.size() || count > model.indices.size() - first || !count) {
+        return false;
+    }
+    std::vector<bool> referenced(model.vertices.size(), false);
+    float lo[2] = {std::numeric_limits<float>::infinity(),
+                   std::numeric_limits<float>::infinity()};
+    float hi[2] = {-lo[0], -lo[1]};
+    for (std::size_t i = first; i < first + count; ++i) {
+        const std::size_t index = model.indices[i];
+        if (index >= model.vertices.size()) {
+            return false;
+        }
+        referenced[index] = true;
+        for (int axis = 0; axis < 2; ++axis) {
+            const float uv = model.vertices[index].uv[axis];
+            if (!std::isfinite(uv)) {
+                return false;
+            }
+            lo[axis] = std::min(lo[axis], uv);
+            hi[axis] = std::max(hi[axis], uv);
+        }
+    }
+    const float du = hi[0] - lo[0], dv = hi[1] - lo[1];
+    if (du <= 1e-6f || dv <= 1e-6f || !std::isfinite(du) || !std::isfinite(dv)) {
+        return false;
+    }
+    // leave the original mapping if vertices are shared with another material
+    for (std::size_t s = 1; s < model.sections.size(); ++s) {
+        const ModelSection& other = model.sections[s];
+        const std::size_t start = static_cast<std::size_t>(other.first_triangle) * 3;
+        const std::size_t length = static_cast<std::size_t>(other.triangle_count) * 3;
+        if (start > model.indices.size() || length > model.indices.size() - start) {
+            return false;
+        }
+        for (std::size_t i = start; i < start + length; ++i) {
+            const std::size_t index = model.indices[i];
+            if (index >= model.vertices.size() || referenced[index]) {
+                return false;
+            }
+        }
+    }
+    const float u0 = scene_feed_rect[0] / scene_feed_width;
+    const float v0 = scene_feed_rect[1] / scene_feed_height;
+    const float us = scene_feed_rect[2] / scene_feed_width;
+    const float vs = scene_feed_rect[3] / scene_feed_height;
+    for (std::size_t i = 0; i < model.vertices.size(); ++i) {
+        if (!referenced[i]) {
+            continue;
+        }
+        MeshVertex& vertex = model.vertices[i];
+        vertex.uv[0] = u0 + us * ((vertex.uv[0] - lo[0]) / du);
+        vertex.uv[1] = v0 + vs * ((vertex.uv[1] - lo[1]) / dv);
+    }
+    panel.layer[0] &= ~(layer_wrap_u | layer_wrap_v | layer_mirror_u | layer_mirror_v);
+    return true;
+}
 
 } // namespace
 
@@ -70,21 +138,23 @@ void stage_animation_load(StageAnimation& animation, const StageInfo& info, cons
             }
             break;
         case 5:
-            // a big screen showing the game: mesh 0x80000 puts the frame being drawn on stage 0
-            // (render.md "Mesh drawing"), the first section's texture 0 and flag 0x400. The
-            // original multiplies the first four uvs by 1000 once, into the 640x480 linear
-            // target's texel units; the port's scene texture takes 0..1: x 1000 / 640, / 480.
-            // Shinjuku's screens run 0..0.64 by 0..0.52: the whole width, and 40 texels past the
-            // bottom, clamped (layer 0) to the last row, the black margin under the title-safe
-            // rectangle the 3D is in (vk_record_scene_last)
+            // a big screen showing the game: mesh 0x80000 puts the scene on stage 0. Fit
+            // the indexed display to the active picture instead of the padded scene texture.
             animated.mesh_flags = mesh_scene_texture;
             if (!animated.drawn.sections.empty()) {
                 animated.drawn.sections[0].flags |= 0x400; // the panel section
                 animated.drawn.sections[0].tex[0] = 0;
             }
-            for (std::size_t v = 0; v < animated.drawn.vertices.size() && v < 4; ++v) {
-                animated.drawn.vertices[v].uv[0] *= 1000.0f / 640.0f;
-                animated.drawn.vertices[v].uv[1] *= 1000.0f / 480.0f;
+            if (fit_live_panel(animated.drawn)) {
+                if (animated.drawn.sections.size() == 1) {
+                    animated.mesh_flags |= mesh_opaque;
+                }
+            } else {
+                // retain the original conversion for unknown or degenerate panel layouts
+                for (std::size_t v = 0; v < animated.drawn.vertices.size() && v < 4; ++v) {
+                    animated.drawn.vertices[v].uv[0] *= 1000.0f / scene_feed_width;
+                    animated.drawn.vertices[v].uv[1] *= 1000.0f / scene_feed_height;
+                }
             }
             animated.mesh = renderer_upload_mesh(renderer, animated.drawn.vertices,
                                                  animated.drawn.indices);
