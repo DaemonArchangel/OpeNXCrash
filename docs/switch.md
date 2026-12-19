@@ -761,3 +761,26 @@ Verify both live and advert phases on the flying craft, including frames
 and hinges when it turns; also cold boot docked at 1080p and handheld at
 720p, and test live mode changes. Send both application logs and further
 screenshots if a physical gap remains.
+
+## M5.13 gate and stationary live screens
+
+M5.12 hardware feedback confirms the airship correction works. The
+static gate displays still show incorrect edges. Stage animation kind 5
+used the original 0..640 by 0..520 texel mapping, including the 40
+out-of-range rows and the feedback texture's intentional title-safe
+padding. Horizon now takes the UV bounds of the first indexed panel
+section and fits them to the same active feedback rectangle as the
+airship (normalized 0.05..0.95 by 0.033333..0.966667). This preserves
+the source UV orientation and vertices, clamps addressing and treats
+single-section display meshes as opaque. No new texture or per-frame
+copy, and no changes to desktop mapping or the scene feedback target.
+
+Validate index and finite UV bounds and reject ambiguous shared
+vertices; unsupported panels retain the previous mapping and log that
+fallback. Print "stage live screen" once per loaded display with source
+and fitted UV bounds. The M5.12 airship fix is untouched. The supplied
+M5.12 logs identify Shinjuku day and 1280x720 handheld; docked 1080p
+remains unverified from these logs. Test gates at close and far camera
+distances, both handheld and docked; send screenshots and both logs
+if any edge remains. Stock clocks, 60 FPS target, prior UI and saves
+unchanged.
